@@ -1,0 +1,14 @@
+{
+  "error": false,
+  "data": {
+    "data": {
+      "current_page": 1,
+      "last_page": 1,
+      "per_page": 20,
+      "total": 2,
+      "data": [
+        { "id": 10, "name": "Chat User" }
+      ]
+    }
+  }
+}

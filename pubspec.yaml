@@ -1,0 +1,20 @@
+name: api_kit
+description: Backend-agnostic Flutter networking kit with explicit response envelopes and a sealed error taxonomy.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dio: ^5.11.1
+  meta: ^1.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:

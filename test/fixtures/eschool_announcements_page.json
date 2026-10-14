@@ -1,0 +1,13 @@
+{
+  "error": false,
+  "data": {
+    "current_page": 1,
+    "last_page": 3,
+    "per_page": 15,
+    "total": 40,
+    "data": [
+      { "id": 1, "name": "Announcement A" },
+      { "id": 2, "name": "Announcement B" }
+    ]
+  }
+}
