@@ -4,6 +4,7 @@ final class PlaceholderPost {
     required this.id,
     required this.title,
     required this.userId,
+    required this.body,
   });
 
   factory PlaceholderPost.fromJson(Map<String, Object?> json) {
@@ -11,35 +12,17 @@ final class PlaceholderPost {
       id: json['id']! as int,
       title: json['title']! as String,
       userId: json['userId']! as int,
+      body: json['body']! as String,
     );
   }
 
   final int id;
   final String title;
   final int userId;
+  final String body;
 
   @override
   String toString() {
     return 'PlaceholderPost(#$id, userId: $userId, $title)';
   }
-}
-
-/// Rick and Morty character: https://rickandmortyapi.com/api/character
-final class Character {
-  const Character({required this.id, required this.name, required this.status});
-
-  factory Character.fromJson(Map<String, Object?> json) {
-    return Character(
-      id: json['id']! as int,
-      name: json['name']! as String,
-      status: json['status']! as String,
-    );
-  }
-
-  final int id;
-  final String name;
-  final String status;
-
-  @override
-  String toString() => 'Character(#$id, $name, $status)';
 }

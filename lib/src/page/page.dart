@@ -1,6 +1,6 @@
-/// A single page of items from a Laravel-style paginator.
+/// A single page of items from a paginated payload.
 final class Page<T> {
-  /// Creates a page of [items] with Laravel pagination metadata.
+  /// Creates a page of [items] with pagination metadata.
   const Page({
     required this.items,
     required this.currentPage,
@@ -40,100 +40,79 @@ final class Page<T> {
   bool get hasMore => currentPage < lastPage;
 }
 
-/// Locates a Laravel paginator object inside an envelope data payload.
+/// Locates page fields inside an envelope data payload.
 ///
-/// Use [PageLocator.laravelNested] when the paginator lives at `data.data`
-/// relative to the response root (i.e. inside the envelope `data` field the
-/// paginator itself has a nested `data` list).
+/// Each field is a path from the payload root. Paths may point at different
+/// maps. [PageLocator.laravelFlat] and [PageLocator.laravelNested] cover the
+/// two Laravel shapes. Pass a custom locator for any other JSON layout.
 ///
-/// Use [PageLocator.laravelFlat] when the envelope `data` field *is* the
-/// paginator object.
+/// [currentPagePath] may be absent when the caller supplies [currentPage] to
+/// [decodePage] (the page number lived on the request, not in the body).
 final class PageLocator {
-  /// Creates a locator walking [pathToPaginator] from the envelope data root.
+  /// Creates a locator. Defaults match a flat Laravel paginator.
   const PageLocator({
-    this.pathToPaginator = const <String>[],
-    this.itemsKey = 'data',
-    this.currentPageKey = 'current_page',
-    this.lastPageKey = 'last_page',
-    this.perPageKey = 'per_page',
-    this.totalKey = 'total',
-    this.fromKey = 'from',
-    this.toKey = 'to',
-    this.pathKey = 'path',
+    this.itemsPath = const <String>['data'],
+    this.currentPagePath = const <String>['current_page'],
+    this.lastPagePath = const <String>['last_page'],
+    this.perPagePath = const <String>['per_page'],
+    this.totalPath = const <String>['total'],
+    this.fromPath = const <String>['from'],
+    this.toPath = const <String>['to'],
+    this.pathPath = const <String>['path'],
   });
 
-  /// Paginator nested one level under envelope data (`data` → paginator).
-  ///
-  /// Matches responses where envelope `data` is itself a paginator map whose
-  /// item list is under `data`.
+  /// Envelope `data` *is* the paginator (`data`, `current_page`, `last_page`).
   const PageLocator.laravelFlat() : this();
 
-  /// Paginator at `data.data` relative to the response root.
-  ///
-  /// After envelope extraction, walk one `data` segment to reach the
-  /// paginator (legacy `announcement_repository` shape).
+  /// Paginator nested one level under envelope data (`data.data` item list).
   const PageLocator.laravelNested()
-      : this(pathToPaginator: const <String>['data']);
-
-  /// Segments walked from the envelope data root to the paginator map.
-  ///
-  /// Empty means the data root *is* the paginator.
-  final List<String> pathToPaginator;
-
-  /// Key holding the item list inside the paginator.
-  final String itemsKey;
-
-  /// Key holding the current page number.
-  final String currentPageKey;
-
-  /// Key holding the last page number.
-  final String lastPageKey;
-
-  /// Key holding the page size.
-  final String perPageKey;
-
-  /// Key holding the total count.
-  final String totalKey;
-
-  /// Key holding the `from` index.
-  final String fromKey;
-
-  /// Key holding the `to` index.
-  final String toKey;
-
-  /// Key holding the paginator path string.
-  final String pathKey;
-
-  /// Resolves the paginator map starting from [dataRoot].
-  Map<String, Object?> locatePaginator(Object? dataRoot) {
-    Object? cursor = dataRoot;
-    for (final String segment in pathToPaginator) {
-      if (cursor is! Map) {
-        throw FormatException(
-          'PageLocator expected an object at "$segment", '
-          'got ${cursor.runtimeType}',
-        );
-      }
-      cursor = _asStringKeyedMap(cursor)[segment];
-    }
-    if (cursor is! Map) {
-      throw FormatException(
-        'PageLocator expected a paginator object, got ${cursor.runtimeType}',
+    : this(
+        itemsPath: const <String>['data', 'data'],
+        currentPagePath: const <String>['data', 'current_page'],
+        lastPagePath: const <String>['data', 'last_page'],
+        perPagePath: const <String>['data', 'per_page'],
+        totalPath: const <String>['data', 'total'],
+        fromPath: const <String>['data', 'from'],
+        toPath: const <String>['data', 'to'],
+        pathPath: const <String>['data', 'path'],
       );
-    }
-    return _asStringKeyedMap(cursor);
-  }
+
+  /// Path to the item list.
+  final List<String> itemsPath;
+
+  /// Path to the current page number. Optional when [decodePage] gets one.
+  final List<String> currentPagePath;
+
+  /// Path to the last page number. Required.
+  final List<String> lastPagePath;
+
+  /// Path to the page size. Optional.
+  final List<String> perPagePath;
+
+  /// Path to the total item count. Optional.
+  final List<String> totalPath;
+
+  /// Path to the `from` index. Optional.
+  final List<String> fromPath;
+
+  /// Path to the `to` index. Optional.
+  final List<String> toPath;
+
+  /// Path to the paginator path string. Optional.
+  final List<String> pathPath;
 
   /// Decodes a [Page] of [T] from [dataRoot] using [fromJson] per item.
+  ///
+  /// [currentPage] is used only when [currentPagePath] is missing.
   Page<T> decodePage<T>(
     Object? dataRoot,
-    T Function(Map<String, Object?> json) fromJson,
-  ) {
-    final Map<String, Object?> paginator = locatePaginator(dataRoot);
-    final Object? rawItems = paginator[itemsKey];
+    T Function(Map<String, Object?> json) fromJson, {
+    int? currentPage,
+  }) {
+    final Object? rawItems = _readAt(dataRoot, itemsPath);
     if (rawItems is! List) {
       throw FormatException(
-        'PageLocator expected a list at "$itemsKey", '
+        'PageLocator expected a list at "${_join(itemsPath)}", '
         'got ${rawItems.runtimeType}',
       );
     }
@@ -142,16 +121,50 @@ final class PageLocator {
     ];
     return Page<T>(
       items: items,
-      currentPage: _requireInt(paginator[currentPageKey], currentPageKey),
-      lastPage: _requireInt(paginator[lastPageKey], lastPageKey),
-      perPage: _readInt(paginator[perPageKey]),
-      total: _readInt(paginator[totalKey]),
-      from: _readInt(paginator[fromKey]),
-      to: _readInt(paginator[toKey]),
-      path: _readString(paginator[pathKey]),
+      currentPage: _resolveCurrentPage(dataRoot, currentPage),
+      lastPage: _requireIntAt(dataRoot, lastPagePath),
+      perPage: _readInt(_readAt(dataRoot, perPagePath)),
+      total: _readInt(_readAt(dataRoot, totalPath)),
+      from: _readInt(_readAt(dataRoot, fromPath)),
+      to: _readInt(_readAt(dataRoot, toPath)),
+      path: _readString(_readAt(dataRoot, pathPath)),
     );
   }
+
+  int _resolveCurrentPage(Object? dataRoot, int? currentPage) {
+    final Object? raw = _readAt(dataRoot, currentPagePath);
+    if (raw == null) {
+      if (currentPage == null) {
+        throw FormatException(
+          'Expected int at "${_join(currentPagePath)}", got null',
+        );
+      }
+      return currentPage;
+    }
+    return _requireInt(raw, _join(currentPagePath));
+  }
+
+  int _requireIntAt(Object? dataRoot, List<String> path) {
+    return _requireInt(_readAt(dataRoot, path), _join(path));
+  }
 }
+
+Object? _readAt(Object? root, List<String> path) {
+  Object? cursor = root;
+  for (final String segment in path) {
+    if (cursor is! Map) {
+      return null;
+    }
+    final Map<String, Object?> map = _asStringKeyedMap(cursor);
+    if (!map.containsKey(segment)) {
+      return null;
+    }
+    cursor = map[segment];
+  }
+  return cursor;
+}
+
+String _join(List<String> path) => path.join('.');
 
 Map<String, Object?> _asStringKeyedMap(Map<dynamic, dynamic> raw) {
   return <String, Object?>{

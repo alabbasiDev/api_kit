@@ -10,6 +10,12 @@ All notable changes to this project will be documented in this file.
   decode with `decodeEnvelope` / `decodeEnvelopePayload`.
 - `BearerAuthInterceptor` attaches to a normal `Dio` and recovers HTTP 401
   from both `onResponse` and `onError`.
+- **Breaking:** `PageLocator` fields are paths from the payload root
+  (`itemsPath`, `currentPagePath`, `lastPagePath`, and the optional paths).
+  Dropped `pathToPaginator`, the `*Key` fields, and `locatePaginator`.
+  `Decoders.page` takes an optional `currentPage` used when that path is
+  absent. `PageLocator.laravelFlat` and `PageLocator.laravelNested` are
+  unchanged call sites.
 
 ### Removed
 

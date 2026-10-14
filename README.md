@@ -34,7 +34,7 @@ Pick a schema per app (or per odd endpoint). The kit does not guess
 `error` vs `success`.
 
 Runnable call sites against JSONPlaceholder:
-`example/lib/sample_apis.dart` (`cd example && flutter run`).
+`example/lib/features/posts/data/placeholder_demo_api.dart` (`cd example && flutter run`).
 
 `InMemoryTokenStore` is for tests and short-lived sessions. Production
 apps own persistence.

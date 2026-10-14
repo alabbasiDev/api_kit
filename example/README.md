@@ -6,9 +6,13 @@ uses `EnvelopeSchema.httpOnly()`.
 
 JSONPlaceholder lists are raw arrays. The paginated demo uses
 [Rick and Morty characters](https://rickandmortyapi.com/api/character)
-(`{ info, results }`) with a custom decoder into `Page`.
+(`{ info, results }`) with a custom `PageLocator` and `Decoders.page`.
 
-Copy `sample_apis.dart`. Needs a network. In debug,
+The home screen is a menu. Each button opens a page that calls one endpoint
+and renders that payload.
+
+Copy `lib/core/example_dio.dart` and the feature `data/` file for the API
+you are calling. Needs a network. In debug,
 `ApiLogInterceptor` prints each request/response (`developer.log`).
 
 ```bash
@@ -16,16 +20,13 @@ cd example
 flutter run
 ```
 
-| Button                              | What you should see                              |
-| ----------------------------------- | ------------------------------------------------ |
-| GET /posts/1                        | `ApiSuccess` + post metadata                     |
-| GET /posts?_limit=10                | `ApiSuccess` + post list                         |
-| GET /character?page=1               | `ApiSuccess` + `Page` of characters              |
-| GET missing post                    | `ApiFailure` + `HttpError` 404                   |
-| GET post with errorFlag             | `ApiContractError` — wrong schema on a real body |
-
-On launch the app auto-runs **network diagnostics** (DNS / raw HTTP / Dio) and
-one live API call.
+| Button                              | Screen              | What you should see                              |
+| ----------------------------------- | ------------------- | ------------------------------------------------ |
+| GET /posts/1                        | `PostPage`          | Post card (id, user, title, body)                |
+| GET /posts?_limit=10                | `PostListPage`      | One card per post                                |
+| GET /character?page=1               | `CharacterPage`     | Character rows plus Previous / Next              |
+| GET missing post                    | `MissingPostPage`   | `ApiFailure` + `HttpError` 404                   |
+| GET post with errorFlag             | `WrongSchemaPage`   | `ApiContractError` — wrong schema on a real body |
 
 ## Chrome works but the app shows "Failed host lookup"
 
@@ -38,5 +39,4 @@ That is **DNS**, not `api_kit`. On some Wi‑Fi networks,
 1. Settings → Network → Private DNS → **Off** (broken DoH blocks all DNS).
 2. Or Private DNS → **dns.google** on a network that allows DoH.
 3. Wi‑Fi → Modify → DNS manual → **8.8.8.8** / **8.8.4.4**.
-4. Tap **Run network diagnostics** — if DNS FAIL for a host, pick another API
-   base URL or fix router filtering.
+4. If DNS FAIL for a host, pick another API base URL or fix router filtering.

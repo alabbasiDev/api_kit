@@ -7,8 +7,9 @@ void main() {
   group('ApiResult', () {
     test('fold and map cover success and failure', () {
       const ApiResult<int> inputSuccess = ApiSuccess<int>(2);
-      const ApiResult<int> inputFailure =
-          ApiFailure<int>(BusinessError(code: '101', message: 'nope'));
+      const ApiResult<int> inputFailure = ApiFailure<int>(
+        BusinessError(code: '101', message: 'nope'),
+      );
       final ApiResult<int> actualMapped = inputSuccess.map((int value) {
         return value * 3;
       });
@@ -30,8 +31,9 @@ void main() {
     );
 
     test('login fixture keeps top-level token in extras', () {
-      final Map<String, Object?> body =
-          loadFixtureObject('eschool_login_success.json');
+      final Map<String, Object?> body = loadFixtureObject(
+        'eschool_login_success.json',
+      );
       final ApiResult<EnvelopePayload> actual = decoder.decode(
         body: body,
         httpStatus: 200,
@@ -42,15 +44,13 @@ void main() {
         actual.dataOrNull?.data,
         equals(<String, Object?>{'id': 1, 'name': 'Ada'}),
       );
-      expect(
-        actual.dataOrNull?.extras['token'],
-        equals('login-token-sibling'),
-      );
+      expect(actual.dataOrNull?.extras['token'], equals('login-token-sibling'));
     });
 
     test('business error fixture maps to BusinessError on HTTP 200', () {
-      final Map<String, Object?> body =
-          loadFixtureObject('eschool_business_error.json');
+      final Map<String, Object?> body = loadFixtureObject(
+        'eschool_business_error.json',
+      );
       final ApiResult<EnvelopePayload> actual = decoder.decode(
         body: body,
         httpStatus: 200,
@@ -131,8 +131,9 @@ void main() {
       final EnvelopeDecoder decoder = EnvelopeDecoder(
         schema: EnvelopeSchema.errorFlag(),
       );
-      final Map<String, Object?> body =
-          loadFixtureObject('eschool_http_401.json');
+      final Map<String, Object?> body = loadFixtureObject(
+        'eschool_http_401.json',
+      );
       final ApiResult<EnvelopePayload> actual = decoder.decode(
         body: body,
         httpStatus: 401,
@@ -147,8 +148,9 @@ void main() {
       final EnvelopeDecoder decoder = EnvelopeDecoder(
         schema: EnvelopeSchema.errorFlag(),
       );
-      final Map<String, Object?> body =
-          loadFixtureObject('eschool_http_422.json');
+      final Map<String, Object?> body = loadFixtureObject(
+        'eschool_http_422.json',
+      );
       final ApiResult<EnvelopePayload> actual = decoder.decode(
         body: body,
         httpStatus: 422,
@@ -190,10 +192,7 @@ void main() {
         },
         httpStatus: 200,
       );
-      expect(
-        actual.dataOrNull?.data,
-        equals(<String, Object?>{'ok': true}),
-      );
+      expect(actual.dataOrNull?.data, equals(<String, Object?>{'ok': true}));
     });
 
     test('httpOnly uses status code and keeps body as data', () {
@@ -321,6 +320,56 @@ void main() {
       expect(actualRaw, equals(42));
     });
 
+    test('split paths use injected currentPage when JSON omits it', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['results'],
+        lastPagePath: <String>['info', 'pages'],
+        totalPath: <String>['info', 'count'],
+      );
+      final Page<_Item> actual =
+          Decoders.page(_Item.fromJson, locator: locator, currentPage: 2)(
+            <String, Object?>{
+              'info': <String, Object?>{'count': 826, 'pages': 42},
+              'results': <Map<String, Object?>>[
+                <String, Object?>{'id': 1, 'name': 'Rick'},
+              ],
+            },
+          );
+      expect(actual.currentPage, equals(2));
+      expect(actual.lastPage, equals(42));
+      expect(actual.total, equals(826));
+      expect(actual.items.single.name, equals('Rick'));
+      expect(actual.hasMore, isTrue);
+    });
+
+    test('JSON current_page wins over the injected currentPage', () {
+      final Page<_Item> actual = Decoders.page(_Item.fromJson, currentPage: 9)(
+        <String, Object?>{
+          'data': <Map<String, Object?>>[
+            <String, Object?>{'id': 1, 'name': 'a'},
+          ],
+          'current_page': 3,
+          'last_page': 4,
+        },
+      );
+      expect(actual.currentPage, equals(3));
+    });
+
+    test('missing current page in JSON and argument throws', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['results'],
+        currentPagePath: <String>['info', 'page'],
+        lastPagePath: <String>['info', 'pages'],
+      );
+      expect(
+        () => Decoders.page(_Item.fromJson, locator: locator)(<String, Object?>{
+          'info': <String, Object?>{'pages': 2},
+          'results': <Object?>[],
+        }),
+        throwsFormatException,
+      );
+    });
+
     test('decodeAs surfaces DecodingError on bad payload shape', () {
       final EnvelopeDecoder decoder = EnvelopeDecoder(
         schema: EnvelopeSchema.errorFlag(),
@@ -342,10 +391,7 @@ final class _Item {
   const _Item({required this.id, required this.name});
 
   factory _Item.fromJson(Map<String, Object?> json) {
-    return _Item(
-      id: json['id']! as int,
-      name: json['name']! as String,
-    );
+    return _Item(id: json['id']! as int, name: json['name']! as String);
   }
 
   final int id;

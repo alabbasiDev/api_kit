@@ -32,13 +32,16 @@ abstract final class Decoders {
     };
   }
 
-  /// Decodes a Laravel paginator into [Page] using [locator].
+  /// Decodes a paginated payload into [Page] using [locator].
+  ///
+  /// [currentPage] is used when [PageLocator.currentPagePath] is missing.
   static Decoder<Page<T>> page<T>(
     FromJson<T> fromJson, {
     PageLocator locator = const PageLocator.laravelFlat(),
+    int? currentPage,
   }) {
     return (Object? payload) {
-      return locator.decodePage(payload, fromJson);
+      return locator.decodePage(payload, fromJson, currentPage: currentPage);
     };
   }
 

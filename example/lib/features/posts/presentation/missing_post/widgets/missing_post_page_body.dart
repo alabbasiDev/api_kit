@@ -1,0 +1,35 @@
+import 'package:api_kit/api_kit.dart';
+import 'package:flutter/material.dart';
+
+import '../../../../../shared/widgets/contract_error_panel.dart';
+import '../../../../../shared/widgets/failure_panel.dart';
+import '../../../models/placeholder_post.dart';
+import '../../widgets/post_card.dart';
+
+final class MissingPostPageBody extends StatelessWidget {
+  const MissingPostPageBody({
+    super.key,
+    required this.isBusy,
+    required this.post,
+    required this.failure,
+    required this.contractError,
+  });
+
+  final bool isBusy;
+  final PlaceholderPost? post;
+  final ApiError? failure;
+  final ApiContractError? contractError;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: <Widget>[
+        if (isBusy) const LinearProgressIndicator(),
+        if (post != null) PostCard(post: post!),
+        if (failure != null) FailurePanel(error: failure!),
+        if (contractError != null) ContractErrorPanel(error: contractError!),
+      ],
+    );
+  }
+}
