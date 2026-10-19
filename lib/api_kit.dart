@@ -11,6 +11,7 @@ export 'src/auth/single_flight.dart';
 export 'src/auth/token_refresher.dart';
 export 'src/auth/token_store.dart';
 export 'src/decode/decoders.dart';
+export 'src/dio/api_kit_config.dart';
 export 'src/dio/api_log_interceptor.dart';
 export 'src/dio/dio_api_error.dart';
 export 'src/dio/dio_envelope.dart';

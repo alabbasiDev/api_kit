@@ -3,16 +3,18 @@
 ///
 /// This is a programming / configuration error, not a runtime [ApiError].
 final class ApiContractError extends Error {
-  /// Creates a contract violation for [endpoint] describing [reason].
+  /// Creates a contract violation describing [reason].
+  ///
+  /// [endpoint] is included in [toString] only when it is non-null.
   ApiContractError({
-    required this.endpoint,
+    this.endpoint,
     required this.reason,
     this.observedKeys = const <String>[],
     this.httpStatus,
   });
 
-  /// Endpoint or label that produced the mismatched body.
-  final String endpoint;
+  /// Endpoint or label that produced the mismatched body, when shown.
+  final String? endpoint;
 
   /// Human-readable explanation of the mismatch.
   final String reason;
@@ -29,7 +31,9 @@ final class ApiContractError extends Error {
         ? '(none)'
         : observedKeys.join(', ');
     final String status = httpStatus == null ? 'n/a' : '$httpStatus';
-    return 'ApiContractError(endpoint: $endpoint, httpStatus: $status, '
+    final String endpointPart =
+        endpoint == null ? '' : 'endpoint: $endpoint, ';
+    return 'ApiContractError(${endpointPart}httpStatus: $status, '
         'reason: $reason, observedKeys: $keys)';
   }
 }

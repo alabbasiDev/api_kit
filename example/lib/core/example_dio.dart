@@ -15,6 +15,7 @@ Dio createExampleDio({
       headers: <String, String>{'User-Agent': 'api_kit_example'},
     ),
   );
+  dio.configureApiKit(schema: EnvelopeSchema.httpOnly());
   dio.interceptors.add(ApiLogInterceptor(enabled: enableDioLog));
   return dio;
 }

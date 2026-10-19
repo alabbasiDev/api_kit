@@ -4,19 +4,17 @@ import 'package:dio/dio.dart';
 import '../models/placeholder_post.dart';
 
 /// JSONPlaceholder has no `{error}` / `{success}` wrapper. HTTP status is the
-/// contract, so every call uses [EnvelopeSchema.httpOnly].
+/// contract, configured on the Dio client as [EnvelopeSchema.httpOnly].
 final class PlaceholderDemoApi {
   PlaceholderDemoApi(this._dio);
 
   final Dio _dio;
-  static final EnvelopeSchema schema = EnvelopeSchema.httpOnly();
 
   /// GET /posts/1
   Future<ApiResult<PlaceholderPost>> getPost() {
     return _dio
         .get<dynamic>('posts/1')
         .decodeEnvelope(
-          schema: schema,
           decode: Decoders.object(PlaceholderPost.fromJson),
         );
   }
@@ -26,7 +24,6 @@ final class PlaceholderDemoApi {
     return _dio
         .get<dynamic>('posts', queryParameters: <String, int>{'_limit': 10})
         .decodeEnvelope(
-          schema: schema,
           decode: Decoders.list(PlaceholderPost.fromJson),
         );
   }
@@ -36,7 +33,6 @@ final class PlaceholderDemoApi {
     return _dio
         .get<dynamic>('posts/0')
         .decodeEnvelope(
-          schema: schema,
           decode: Decoders.object(PlaceholderPost.fromJson),
         );
   }

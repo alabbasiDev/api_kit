@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- `Dio.configureApiKit` stores an `EnvelopeSchema` and `showEndpointOnError`
+  on the client. `decodeEnvelope` and `decodeEnvelopePayload` take an
+  optional `schema` that overrides it.
+
+### Changed
+
+- **Breaking:** `decodeEnvelope` / `decodeEnvelopePayload` no longer default
+  `endpoint` to `unknown`. When omitted, a contract error uses
+  `Response.realUri.path`. `showEndpointOnError: false` leaves that path off
+  the error unless the call passes `endpoint`.
+- **Breaking:** `ApiContractError.endpoint` is `String?` and is omitted from
+  `toString` when null. `EnvelopeDecoder` no longer defaults `endpoint` to
+  `unknown`.
+
 ## [0.1.0] - 2026-08-20
 
 ### Changed
@@ -24,6 +42,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- `PageLocator.offsetPath` derives `currentPage` and `lastPage` from a
+  zero-based offset, page size, and total when those page fields are absent
+  (DummyJSON `skip` / `limit` / `total`). Laravel locators leave it null.
 - Core envelope/result types, `Page` / `PageLocator`, `Decoders`.
 - `DioException.toApiError()`, `ApiLogInterceptor`, and optional
   `AuthEventSink` on the auth interceptor.

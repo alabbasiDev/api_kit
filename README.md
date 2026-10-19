@@ -6,13 +6,15 @@ Envelope decoding and a sealed error taxonomy **on top of Dio**. Apps keep calli
 
 ```dart
 final dio = Dio(BaseOptions(baseUrl: 'https://example.com/api/'));
+dio.configureApiKit(
+  schema: EnvelopeSchema.errorFlag(), // or statusFlag / httpOnly / custom
+);
 dio.interceptors.add(ApiLogInterceptor()); // no-op in release
 dio.interceptors.add(
   BearerAuthInterceptor(tokenStore: InMemoryTokenStore(), dio: dio),
 );
 
 final ApiResult<Student> result = await dio.get('students').decodeEnvelope(
-  schema: EnvelopeSchema.errorFlag(), // or statusFlag / httpOnly / custom
   decode: Decoders.object(Student.fromJson),
 );
 ```
@@ -22,7 +24,6 @@ Login extras (`token` beside `data`):
 ```dart
 final ApiResult<Login> login =
     await dio.post('auth/login', data: body).decodeEnvelopePayload(
-  schema: EnvelopeSchema.errorFlag(),
   decode: (EnvelopePayload payload) {
     final user = Decoders.object(User.fromJson)(payload.data);
     return Login(user: user, token: payload.extras['token']! as String);
@@ -30,8 +31,9 @@ final ApiResult<Login> login =
 );
 ```
 
-Pick a schema per app (or per odd endpoint). The kit does not guess
-`error` vs `success`.
+Pick a schema per app with `configureApiKit`, or pass `schema` on an odd
+endpoint. Set `showEndpointOnError: false` to leave the request path off
+contract errors. The kit does not guess `error` vs `success`.
 
 Runnable call sites against JSONPlaceholder:
 `example/lib/features/posts/data/placeholder_demo_api.dart` (`cd example && flutter run`).
@@ -98,7 +100,6 @@ if (!await probe.isConnected) {
   );
 }
 final ApiResult<Student> result = await dio.get('students').decodeEnvelope(
-  schema: EnvelopeSchema.errorFlag(),
   decode: Decoders.object(Student.fromJson),
 );
 ```

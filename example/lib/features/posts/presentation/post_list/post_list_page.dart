@@ -1,16 +1,18 @@
 import 'dart:async';
 
 import 'package:api_kit/api_kit.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../core/example_dio.dart';
 import '../../data/placeholder_demo_api.dart';
 import '../../models/placeholder_post.dart';
 import 'widgets/post_list_page_body.dart';
 
 /// Screen for GET /posts?_limit=10.
 final class PostListPage extends StatefulWidget {
-  const PostListPage({super.key});
+  const PostListPage({super.key, required this.dio});
+
+  final Dio dio;
 
   @override
   State<PostListPage> createState() => _PostListPageState();
@@ -26,7 +28,7 @@ final class _PostListPageState extends State<PostListPage> {
   @override
   void initState() {
     super.initState();
-    _api = PlaceholderDemoApi(createExampleDio());
+    _api = PlaceholderDemoApi(widget.dio);
     unawaited(_load());
   }
 

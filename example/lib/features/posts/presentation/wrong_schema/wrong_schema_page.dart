@@ -1,16 +1,18 @@
 import 'dart:async';
 
 import 'package:api_kit/api_kit.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../core/example_dio.dart';
 import '../../data/placeholder_demo_api.dart';
 import '../../models/placeholder_post.dart';
 import 'widgets/wrong_schema_page_body.dart';
 
 /// Screen for GET /posts/1 decoded with EnvelopeSchema.errorFlag.
 final class WrongSchemaPage extends StatefulWidget {
-  const WrongSchemaPage({super.key});
+  const WrongSchemaPage({super.key, required this.dio});
+
+  final Dio dio;
 
   @override
   State<WrongSchemaPage> createState() => _WrongSchemaPageState();
@@ -26,7 +28,7 @@ final class _WrongSchemaPageState extends State<WrongSchemaPage> {
   @override
   void initState() {
     super.initState();
-    _api = PlaceholderDemoApi(createExampleDio());
+    _api = PlaceholderDemoApi(widget.dio);
     unawaited(_load());
   }
 

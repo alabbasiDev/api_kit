@@ -355,6 +355,175 @@ void main() {
       expect(actual.currentPage, equals(3));
     });
 
+    test('offset path derives current and last page', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['products'],
+        perPagePath: <String>['limit'],
+        totalPath: <String>['total'],
+        offsetPath: <String>['skip'],
+      );
+      final Page<_Item> actual =
+          Decoders.page(_Item.fromJson, locator: locator)(<String, Object?>{
+            'products': <Map<String, Object?>>[
+              <String, Object?>{'id': 21, 'name': 'Cucumber'},
+            ],
+            'total': 194,
+            'skip': 20,
+            'limit': 10,
+          });
+      expect(actual.currentPage, equals(3));
+      expect(actual.lastPage, equals(20));
+      expect(actual.perPage, equals(10));
+      expect(actual.total, equals(194));
+      expect(actual.items.single.name, equals('Cucumber'));
+      expect(actual.hasMore, isTrue);
+    });
+
+    test('unaligned offset uses integer division', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['products'],
+        perPagePath: <String>['limit'],
+        totalPath: <String>['total'],
+        offsetPath: <String>['skip'],
+      );
+      final Page<_Item> actual =
+          Decoders.page(_Item.fromJson, locator: locator)(<String, Object?>{
+            'products': <Object?>[],
+            'total': 194,
+            'skip': 25,
+            'limit': 10,
+          });
+      expect(actual.currentPage, equals(3));
+    });
+
+    test('offset total of zero yields last page 1', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['products'],
+        perPagePath: <String>['limit'],
+        totalPath: <String>['total'],
+        offsetPath: <String>['skip'],
+      );
+      final Page<_Item> actual =
+          Decoders.page(_Item.fromJson, locator: locator)(<String, Object?>{
+            'products': <Object?>[],
+            'total': 0,
+            'skip': 0,
+            'limit': 10,
+          });
+      expect(actual.currentPage, equals(1));
+      expect(actual.lastPage, equals(1));
+      expect(actual.hasMore, isFalse);
+    });
+
+    test('injected currentPage wins over offset derivation', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['products'],
+        perPagePath: <String>['limit'],
+        totalPath: <String>['total'],
+        offsetPath: <String>['skip'],
+      );
+      final Page<_Item> actual =
+          Decoders.page(_Item.fromJson, locator: locator, currentPage: 9)(
+            <String, Object?>{
+              'products': <Object?>[],
+              'total': 194,
+              'skip': 20,
+              'limit': 10,
+            },
+          );
+      expect(actual.currentPage, equals(9));
+      expect(actual.lastPage, equals(20));
+    });
+
+    test('JSON last page wins over offset derivation', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['products'],
+        perPagePath: <String>['limit'],
+        totalPath: <String>['total'],
+        offsetPath: <String>['skip'],
+      );
+      final Page<_Item> actual =
+          Decoders.page(_Item.fromJson, locator: locator)(<String, Object?>{
+            'products': <Object?>[],
+            'total': 194,
+            'skip': 20,
+            'limit': 10,
+            'last_page': 7,
+          });
+      expect(actual.currentPage, equals(3));
+      expect(actual.lastPage, equals(7));
+    });
+
+    test('laravel flat ignores offset fields', () {
+      final Page<_Item> actual = Decoders.page(_Item.fromJson)(
+        <String, Object?>{
+          'data': <Map<String, Object?>>[
+            <String, Object?>{'id': 1, 'name': 'a'},
+          ],
+          'current_page': 2,
+          'last_page': 4,
+          'per_page': 10,
+          'total': 194,
+          'skip': 20,
+        },
+      );
+      expect(actual.currentPage, equals(2));
+      expect(actual.lastPage, equals(4));
+    });
+
+    test('offset path rejects a non-positive page size', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['products'],
+        perPagePath: <String>['limit'],
+        totalPath: <String>['total'],
+        offsetPath: <String>['skip'],
+      );
+      expect(
+        () => Decoders.page(_Item.fromJson, locator: locator)(<String, Object?>{
+          'products': <Object?>[],
+          'total': 194,
+          'skip': 0,
+          'limit': 0,
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test('offset path rejects a negative offset', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['products'],
+        perPagePath: <String>['limit'],
+        totalPath: <String>['total'],
+        offsetPath: <String>['skip'],
+      );
+      expect(
+        () => Decoders.page(_Item.fromJson, locator: locator)(<String, Object?>{
+          'products': <Object?>[],
+          'total': 194,
+          'skip': -1,
+          'limit': 10,
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test('offset path rejects a missing total', () {
+      const PageLocator locator = PageLocator(
+        itemsPath: <String>['products'],
+        perPagePath: <String>['limit'],
+        totalPath: <String>['total'],
+        offsetPath: <String>['skip'],
+      );
+      expect(
+        () => Decoders.page(_Item.fromJson, locator: locator)(<String, Object?>{
+          'products': <Object?>[],
+          'skip': 0,
+          'limit': 10,
+        }),
+        throwsFormatException,
+      );
+    });
+
     test('missing current page in JSON and argument throws', () {
       const PageLocator locator = PageLocator(
         itemsPath: <String>['results'],

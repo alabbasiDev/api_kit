@@ -24,11 +24,11 @@ final class EnvelopeDecoder {
 
   /// Classifies [body] under [httpStatus] into an [EnvelopePayload].
   ///
-  /// [endpoint] is included in [ApiContractError] messages when [strict].
+  /// [endpoint] is included in [ApiContractError] when it is set and [strict].
   ApiResult<EnvelopePayload> decode({
     required Object? body,
     required int httpStatus,
-    String endpoint = 'unknown',
+    String? endpoint,
   }) {
     final EnvelopeClassification classification =
         schema.classify(body, httpStatus);
@@ -55,7 +55,7 @@ final class EnvelopeDecoder {
     required Object? body,
     required int httpStatus,
     required T Function(Object? data) decodePayload,
-    String endpoint = 'unknown',
+    String? endpoint,
   }) {
     final ApiResult<EnvelopePayload> envelope = decode(
       body: body,
@@ -75,7 +75,7 @@ final class EnvelopeDecoder {
     required Object? body,
     required int httpStatus,
     required T Function(EnvelopePayload payload) decodePayload,
-    String endpoint = 'unknown',
+    String? endpoint,
   }) {
     final ApiResult<EnvelopePayload> envelope = decode(
       body: body,
@@ -93,7 +93,7 @@ final class EnvelopeDecoder {
   ApiResult<EnvelopePayload> _handleMismatch({
     required EnvelopeMismatchClassification classification,
     required int httpStatus,
-    required String endpoint,
+    required String? endpoint,
   }) {
     if (strict) {
       throw ApiContractError(

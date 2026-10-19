@@ -59,6 +59,156 @@ void main() {
       );
       expect(error.toApiError(), isA<RequestTimeout>());
     });
+
+    test('uses the schema configured on Dio', () async {
+      final Dio dio = _jsonDio(
+        statusCode: 200,
+        body: <String, Object?>{
+          'error': false,
+          'data': <String, Object?>{'id': 7, 'name': 'ada'},
+        },
+      );
+      dio.configureApiKit(schema: EnvelopeSchema.errorFlag());
+      final ApiResult<_User> actual = await dio
+          .get<dynamic>('users/7')
+          .decodeEnvelope(decode: Decoders.object(_User.fromJson));
+      expect(actual.dataOrNull?.id, equals(7));
+      dio.close();
+    });
+
+    test('call-site schema overrides the Dio config', () async {
+      final Dio dio = _jsonDio(
+        statusCode: 200,
+        body: <String, Object?>{'id': 7, 'name': 'ada'},
+      );
+      dio.configureApiKit(schema: EnvelopeSchema.httpOnly());
+      await expectLater(
+        dio.get<dynamic>('users/7').decodeEnvelope(
+          schema: EnvelopeSchema.errorFlag(),
+          decode: Decoders.object(_User.fromJson),
+        ),
+        throwsA(isA<ApiContractError>()),
+      );
+      dio.close();
+    });
+
+    test('throws StateError when no schema is configured or passed', () async {
+      final Dio dio = _jsonDio(
+        statusCode: 200,
+        body: <String, Object?>{'id': 7},
+      );
+      await expectLater(
+        dio.get<dynamic>('users/7').decodeEnvelope(
+          decode: Decoders.object(_User.fromJson),
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            contains('configureApiKit'),
+          ),
+        ),
+      );
+      dio.close();
+    });
+
+    test('omitted endpoint uses the response path', () async {
+      final Dio dio = _jsonDio(
+        statusCode: 200,
+        body: <String, Object?>{'id': 7},
+      );
+      dio.configureApiKit(schema: EnvelopeSchema.errorFlag());
+      await expectLater(
+        dio.get<dynamic>('users/7').decodeEnvelope(
+          decode: Decoders.object(_User.fromJson),
+        ),
+        throwsA(
+          isA<ApiContractError>().having(
+            (ApiContractError error) => error.endpoint,
+            'endpoint',
+            '/users/7',
+          ),
+        ),
+      );
+      dio.close();
+    });
+
+    test('omitted endpoint uses the Dio error response path', () async {
+      final Dio dio = _jsonDio(
+        statusCode: 200,
+        body: <String, Object?>{'id': 7},
+        throwWithResponse: true,
+      );
+      dio.configureApiKit(schema: EnvelopeSchema.errorFlag());
+      await expectLater(
+        dio.get<dynamic>('users/7').decodeEnvelope(
+          decode: Decoders.object(_User.fromJson),
+        ),
+        throwsA(
+          isA<ApiContractError>().having(
+            (ApiContractError error) => error.endpoint,
+            'endpoint',
+            '/users/7',
+          ),
+        ),
+      );
+      dio.close();
+    });
+
+    test('hides the endpoint when showEndpointOnError is false', () async {
+      final Dio dio = _jsonDio(
+        statusCode: 200,
+        body: <String, Object?>{'id': 7},
+      );
+      dio.configureApiKit(
+        schema: EnvelopeSchema.errorFlag(),
+        showEndpointOnError: false,
+      );
+      await expectLater(
+        dio.get<dynamic>('users/7').decodeEnvelope(
+          decode: Decoders.object(_User.fromJson),
+        ),
+        throwsA(
+          isA<ApiContractError>()
+              .having(
+                (ApiContractError error) => error.endpoint,
+                'endpoint',
+                isNull,
+              )
+              .having(
+                (ApiContractError error) => error.toString(),
+                'toString',
+                isNot(contains('endpoint:')),
+              ),
+        ),
+      );
+      dio.close();
+    });
+
+    test('explicit endpoint is kept when the path is hidden', () async {
+      final Dio dio = _jsonDio(
+        statusCode: 200,
+        body: <String, Object?>{'id': 7},
+      );
+      dio.configureApiKit(
+        schema: EnvelopeSchema.errorFlag(),
+        showEndpointOnError: false,
+      );
+      await expectLater(
+        dio.get<dynamic>('users/7').decodeEnvelope(
+          endpoint: 'custom/label',
+          decode: Decoders.object(_User.fromJson),
+        ),
+        throwsA(
+          isA<ApiContractError>().having(
+            (ApiContractError error) => error.endpoint,
+            'endpoint',
+            'custom/label',
+          ),
+        ),
+      );
+      dio.close();
+    });
   });
 
   group('EnvelopeSchemaConformance three-app spike', () {
@@ -110,14 +260,22 @@ void main() {
   });
 }
 
-Dio _jsonDio({required int statusCode, required Object? body}) {
+Dio _jsonDio({
+  required int statusCode,
+  required Object? body,
+  bool throwWithResponse = false,
+}) {
   final Dio dio = Dio(
     BaseOptions(
       baseUrl: 'https://example.com/',
       validateStatus: (int? status) => true,
     ),
   );
-  dio.httpClientAdapter = _JsonAdapter(statusCode: statusCode, body: body);
+  dio.httpClientAdapter = _JsonAdapter(
+    statusCode: statusCode,
+    body: body,
+    throwWithResponse: throwWithResponse,
+  );
   return dio;
 }
 
@@ -143,10 +301,15 @@ final class _Login {
 }
 
 final class _JsonAdapter implements HttpClientAdapter {
-  _JsonAdapter({required this.statusCode, required this.body});
+  _JsonAdapter({
+    required this.statusCode,
+    required this.body,
+    required this.throwWithResponse,
+  });
 
   final int statusCode;
   final Object? body;
+  final bool throwWithResponse;
 
   @override
   Future<ResponseBody> fetch(
@@ -154,6 +317,17 @@ final class _JsonAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (throwWithResponse) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.badResponse,
+        response: Response<Object?>(
+          requestOptions: options,
+          statusCode: statusCode,
+          data: body,
+        ),
+      );
+    }
     return ResponseBody.fromString(
       jsonEncode(body),
       statusCode,

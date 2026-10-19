@@ -9,14 +9,14 @@ final class PlaceholderPost {
 
   factory PlaceholderPost.fromJson(Map<String, Object?> json) {
     return PlaceholderPost(
-      id: json['id']! as int,
+      id: json['id']! as String,
       title: json['title']! as String,
       userId: json['userId']! as int,
       body: json['body']! as String,
     );
   }
 
-  final int id;
+  final String id;
   final String title;
   final int userId;
   final String body;

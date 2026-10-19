@@ -35,6 +35,8 @@ abstract final class Decoders {
   /// Decodes a paginated payload into [Page] using [locator].
   ///
   /// [currentPage] is used when [PageLocator.currentPagePath] is missing.
+  /// If that argument is also omitted and [PageLocator.offsetPath] is set,
+  /// the index is `offset ~/ perPage + 1`.
   static Decoder<Page<T>> page<T>(
     FromJson<T> fromJson, {
     PageLocator locator = const PageLocator.laravelFlat(),

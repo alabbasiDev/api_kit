@@ -9,8 +9,6 @@ final class ApiKitExampleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: ExampleHomePage(),
-    );
+    return const MaterialApp(home: ExampleHomePage());
   }
 }

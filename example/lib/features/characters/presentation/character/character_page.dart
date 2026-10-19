@@ -1,16 +1,18 @@
 import 'dart:async';
 
 import 'package:api_kit/api_kit.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart' hide Page;
 
-import '../../../../core/example_dio.dart';
 import '../../data/character_demo_api.dart';
 import '../../models/character.dart';
 import 'widgets/character_page_body.dart';
 
 /// Screen for GET /character?page=.
 final class CharacterPage extends StatefulWidget {
-  const CharacterPage({super.key});
+  const CharacterPage({super.key, required this.dio});
+
+  final Dio dio;
 
   @override
   State<CharacterPage> createState() => _CharacterPageState();
@@ -27,9 +29,7 @@ final class _CharacterPageState extends State<CharacterPage> {
   @override
   void initState() {
     super.initState();
-    _api = CharacterDemoApi(
-      createExampleDio(baseUrl: 'https://rickandmortyapi.com/api/'),
-    );
+    _api = CharacterDemoApi(widget.dio);
     unawaited(_load(1));
   }
 

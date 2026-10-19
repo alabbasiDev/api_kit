@@ -48,6 +48,8 @@ final class Page<T> {
 ///
 /// [currentPagePath] may be absent when the caller supplies [currentPage] to
 /// [decodePage] (the page number lived on the request, not in the body).
+/// Set [offsetPath] to derive both page numbers from an offset, page size,
+/// and total instead.
 final class PageLocator {
   /// Creates a locator. Defaults match a flat Laravel paginator.
   const PageLocator({
@@ -59,6 +61,7 @@ final class PageLocator {
     this.fromPath = const <String>['from'],
     this.toPath = const <String>['to'],
     this.pathPath = const <String>['path'],
+    this.offsetPath,
   });
 
   /// Envelope `data` *is* the paginator (`data`, `current_page`, `last_page`).
@@ -80,10 +83,12 @@ final class PageLocator {
   /// Path to the item list.
   final List<String> itemsPath;
 
-  /// Path to the current page number. Optional when [decodePage] gets one.
+  /// Path to the current page number.
+  ///
+  /// Optional when [decodePage] gets one, or when [offsetPath] is set.
   final List<String> currentPagePath;
 
-  /// Path to the last page number. Required.
+  /// Path to the last page number. Required unless [offsetPath] is set.
   final List<String> lastPagePath;
 
   /// Path to the page size. Optional.
@@ -101,9 +106,18 @@ final class PageLocator {
   /// Path to the paginator path string. Optional.
   final List<String> pathPath;
 
+  /// Path to a zero-based item offset, such as DummyJSON `skip`.
+  ///
+  /// When set, a missing current page is `offset ~/ perPage + 1`, and a
+  /// missing last page is `(total + perPage - 1) ~/ perPage`. A total of 0
+  /// yields last page 1. Null leaves Laravel locators unchanged.
+  final List<String>? offsetPath;
+
   /// Decodes a [Page] of [T] from [dataRoot] using [fromJson] per item.
   ///
-  /// [currentPage] is used only when [currentPagePath] is missing.
+  /// [currentPage] is used when [currentPagePath] is missing. If that
+  /// argument is also omitted and [offsetPath] is set, the index comes from
+  /// the offset.
   Page<T> decodePage<T>(
     Object? dataRoot,
     T Function(Map<String, Object?> json) fromJson, {
@@ -122,7 +136,7 @@ final class PageLocator {
     return Page<T>(
       items: items,
       currentPage: _resolveCurrentPage(dataRoot, currentPage),
-      lastPage: _requireIntAt(dataRoot, lastPagePath),
+      lastPage: _resolveLastPage(dataRoot),
       perPage: _readInt(_readAt(dataRoot, perPagePath)),
       total: _readInt(_readAt(dataRoot, totalPath)),
       from: _readInt(_readAt(dataRoot, fromPath)),
@@ -133,19 +147,76 @@ final class PageLocator {
 
   int _resolveCurrentPage(Object? dataRoot, int? currentPage) {
     final Object? raw = _readAt(dataRoot, currentPagePath);
-    if (raw == null) {
-      if (currentPage == null) {
-        throw FormatException(
-          'Expected int at "${_join(currentPagePath)}", got null',
-        );
-      }
+    if (raw != null) {
+      return _requireInt(raw, _join(currentPagePath));
+    }
+    if (currentPage != null) {
       return currentPage;
     }
-    return _requireInt(raw, _join(currentPagePath));
+    final List<String>? offsetPath = this.offsetPath;
+    if (offsetPath != null) {
+      return _deriveCurrentPage(dataRoot, offsetPath);
+    }
+    throw FormatException(
+      'Expected int at "${_join(currentPagePath)}", got null',
+    );
   }
 
-  int _requireIntAt(Object? dataRoot, List<String> path) {
-    return _requireInt(_readAt(dataRoot, path), _join(path));
+  int _resolveLastPage(Object? dataRoot) {
+    final Object? raw = _readAt(dataRoot, lastPagePath);
+    if (raw != null) {
+      return _requireInt(raw, _join(lastPagePath));
+    }
+    if (offsetPath != null) {
+      return _deriveLastPage(dataRoot);
+    }
+    return _requireInt(raw, _join(lastPagePath));
+  }
+
+  int _deriveCurrentPage(Object? dataRoot, List<String> offsetPath) {
+    final int perPage = _requirePositivePerPage(dataRoot);
+    final int offset = _requireInt(
+      _readAt(dataRoot, offsetPath),
+      _join(offsetPath),
+    );
+    if (offset < 0) {
+      throw FormatException(
+        'Expected a non-negative offset at "${_join(offsetPath)}", '
+        'got $offset',
+      );
+    }
+    return (offset ~/ perPage) + 1;
+  }
+
+  int _deriveLastPage(Object? dataRoot) {
+    final int perPage = _requirePositivePerPage(dataRoot);
+    final int total = _requireInt(
+      _readAt(dataRoot, totalPath),
+      _join(totalPath),
+    );
+    if (total < 0) {
+      throw FormatException(
+        'Expected a non-negative total at "${_join(totalPath)}", got $total',
+      );
+    }
+    if (total == 0) {
+      return 1;
+    }
+    return (total + perPage - 1) ~/ perPage;
+  }
+
+  int _requirePositivePerPage(Object? dataRoot) {
+    final int perPage = _requireInt(
+      _readAt(dataRoot, perPagePath),
+      _join(perPagePath),
+    );
+    if (perPage <= 0) {
+      throw FormatException(
+        'Expected a positive page size at "${_join(perPagePath)}", '
+        'got $perPage',
+      );
+    }
+    return perPage;
   }
 }
 

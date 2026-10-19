@@ -7,6 +7,9 @@ uses `EnvelopeSchema.httpOnly()`.
 JSONPlaceholder lists are raw arrays. The paginated demo uses
 [Rick and Morty characters](https://rickandmortyapi.com/api/character)
 (`{ info, results }`) with a custom `PageLocator` and `Decoders.page`.
+[DummyJSON products](https://dummyjson.com/products?limit=10&skip=20)
+(`{ products, total, skip, limit }`) use the same decoder with
+`PageLocator.offsetPath`. `skip` 20 and `limit` 10 decode as page 3.
 
 The home screen is a menu. Each button opens a page that calls one endpoint
 and renders that payload.
@@ -25,6 +28,7 @@ flutter run
 | GET /posts/1                        | `PostPage`          | Post card (id, user, title, body)                |
 | GET /posts?_limit=10                | `PostListPage`      | One card per post                                |
 | GET /character?page=1               | `CharacterPage`     | Character rows plus Previous / Next              |
+| GET /products?limit=10&skip=20      | `ProductPage`       | Product rows, page 3/20, Previous / Next         |
 | GET missing post                    | `MissingPostPage`   | `ApiFailure` + `HttpError` 404                   |
 | GET post with errorFlag             | `WrongSchemaPage`   | `ApiContractError` — wrong schema on a real body |
 

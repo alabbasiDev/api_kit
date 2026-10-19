@@ -1,16 +1,18 @@
 import 'dart:async';
 
 import 'package:api_kit/api_kit.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../core/example_dio.dart';
 import '../../data/placeholder_demo_api.dart';
 import '../../models/placeholder_post.dart';
 import 'widgets/missing_post_page_body.dart';
 
 /// Screen for GET /posts/0 (HTTP 404).
 final class MissingPostPage extends StatefulWidget {
-  const MissingPostPage({super.key});
+  const MissingPostPage({super.key, required this.dio});
+
+  final Dio dio;
 
   @override
   State<MissingPostPage> createState() => _MissingPostPageState();
@@ -26,7 +28,7 @@ final class _MissingPostPageState extends State<MissingPostPage> {
   @override
   void initState() {
     super.initState();
-    _api = PlaceholderDemoApi(createExampleDio());
+    _api = PlaceholderDemoApi(widget.dio);
     unawaited(_load());
   }
 
