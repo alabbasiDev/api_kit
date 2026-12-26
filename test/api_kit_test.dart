@@ -1,4 +1,5 @@
 import 'package:api_kit/api_kit.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fixture_loader.dart';
@@ -124,6 +125,21 @@ void main() {
       );
       expect(actual.errorOrNull, isA<DecodingError>());
     });
+
+    test('non-strict mismatch prints DecodingError once', () {
+      final List<String> prints = _captureDebugPrint();
+      final EnvelopeDecoder soft = EnvelopeDecoder(
+        schema: EnvelopeSchema.errorFlag(),
+        strict: false,
+      );
+      final ApiResult<EnvelopePayload> actual = soft.decode(
+        body: <String, Object?>{'message': 'no flag'},
+        httpStatus: 200,
+      );
+      expect(actual.errorOrNull, isA<DecodingError>());
+      expect(_apiKitHeaders(prints), hasLength(1));
+      expect(prints.join('\n'), contains('DecodingError'));
+    });
   });
 
   group('HTTP 401 and 422', () {
@@ -176,7 +192,28 @@ void main() {
         httpStatus: 422,
       );
       expect(actual401.errorOrNull, isA<Unauthorized>());
+      expect(actual401.errorOrNull?.code, equals('401'));
+      expect(actual401.errorOrNull?.message, equals('Unauthenticated.'));
       expect(actual422.errorOrNull, isA<ValidationError>());
+      final ValidationError error = actual422.errorOrNull! as ValidationError;
+      expect(error.fields['email'], isNotEmpty);
+      expect(error.fields['password'], isNotEmpty);
+    });
+
+    test('httpOnly prints Unauthorized once on status 401', () {
+      final List<String> prints = _captureDebugPrint();
+      final EnvelopeDecoder decoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.httpOnly(),
+      );
+      final ApiResult<EnvelopePayload> actual = decoder.decode(
+        body: <String, Object?>{'message': 'nope'},
+        httpStatus: 401,
+      );
+      final Iterable<String> headers = _apiKitHeaders(prints);
+      expect(actual.errorOrNull, isA<Unauthorized>());
+      expect(headers, hasLength(1));
+      expect(headers.single, contains('Unauthorized'));
+      expect(prints.join('\n'), contains('envelope_decoder.dart'));
     });
   });
 
@@ -209,6 +246,19 @@ void main() {
       );
     });
 
+    test('httpOnly keeps a string 401 body as the message', () {
+      final EnvelopeDecoder decoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.httpOnly(),
+      );
+      final ApiResult<EnvelopePayload> actual = decoder.decode(
+        body: 'Unauthenticated.',
+        httpStatus: 401,
+      );
+      expect(actual.errorOrNull, isA<Unauthorized>());
+      expect(actual.errorOrNull?.message, equals('Unauthenticated.'));
+      expect(actual.errorOrNull?.code, equals('401'));
+    });
+
     test('raw always succeeds with the body', () {
       final EnvelopeDecoder decoder = EnvelopeDecoder(
         schema: EnvelopeSchema.raw(),
@@ -218,6 +268,294 @@ void main() {
         httpStatus: 500,
       );
       expect(actual.dataOrNull?.data, equals('plain'));
+    });
+  });
+
+  group('Envelope paths', () {
+    test('errorFlag reads nested paths', () {
+      final EnvelopeDecoder decoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.errorFlag(
+          errorPath: const <String>['meta', 'error'],
+          dataPath: const <String>['payload', 'user'],
+          messagePath: const <String>['meta', 'message'],
+          codePath: const <String>['meta', 'code'],
+          detailsPath: const <String>['meta', 'fields'],
+        ),
+      );
+      final ApiResult<EnvelopePayload> actualSuccess = decoder.decode(
+        body: <String, Object?>{
+          'meta': <String, Object?>{'error': false},
+          'payload': <String, Object?>{
+            'user': <String, Object?>{'name': 'Ada'},
+          },
+          'token': 't',
+        },
+        httpStatus: 200,
+      );
+      expect(
+        actualSuccess.dataOrNull?.data,
+        equals(<String, Object?>{'name': 'Ada'}),
+      );
+      expect(actualSuccess.dataOrNull?.extras['token'], equals('t'));
+      final ApiResult<EnvelopePayload> actualFailure = decoder.decode(
+        body: <String, Object?>{
+          'meta': <String, Object?>{
+            'error': true,
+            'message': 'Nope',
+            'code': 'E1',
+            'fields': <String, Object?>{
+              'email': <String>['bad'],
+            },
+          },
+        },
+        httpStatus: 200,
+      );
+      final ValidationError error =
+          actualFailure.errorOrNull! as ValidationError;
+      expect(error.message, equals('Nope'));
+      expect(error.code, equals('E1'));
+      expect(error.fields['email'], equals(<String>['bad']));
+    });
+
+    test('errorFlag accepts only boolean-like values', () {
+      final EnvelopeDecoder decoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.errorFlag(),
+      );
+      final ApiResult<EnvelopePayload> actualFailure = decoder.decode(
+        body: <String, Object?>{'error': 1, 'data': <String, Object?>{}},
+        httpStatus: 200,
+      );
+      final ApiResult<EnvelopePayload> actualSuccess = decoder.decode(
+        body: <String, Object?>{
+          'error': 0,
+          'data': <String, Object?>{'ok': 1},
+        },
+        httpStatus: 200,
+      );
+      expect(actualFailure.errorOrNull, isA<BusinessError>());
+      expect(
+        actualSuccess.dataOrNull?.data,
+        equals(<String, Object?>{'ok': 1}),
+      );
+      expect(
+        () => decoder.decode(
+          body: <String, Object?>{'error': 201},
+          httpStatus: 200,
+        ),
+        throwsA(isA<ApiContractError>()),
+      );
+      expect(
+        () => decoder.decode(
+          body: <String, Object?>{'error': 'success'},
+          httpStatus: 200,
+        ),
+        throwsA(isA<ApiContractError>()),
+      );
+    });
+
+    test('statusFlag accepts built-in success values', () {
+      const List<Object> inputValues = <Object>[
+        true,
+        1,
+        1.0,
+        201,
+        201.0,
+        'true',
+        '1',
+        '201',
+        'success',
+        'ok',
+      ];
+      for (final Object inputValue in inputValues) {
+        final ApiResult<EnvelopePayload> actual = _decodeStatus(inputValue);
+        expect(
+          actual.dataOrNull?.data,
+          equals(<String, Object?>{'name': 'Ada'}),
+          reason: '$inputValue',
+        );
+      }
+    });
+
+    test('statusFlag rejects built-in failure values', () {
+      const List<Object> inputValues = <Object>[
+        false,
+        0,
+        0.0,
+        400,
+        'false',
+        '0',
+        '400',
+        'error',
+        'fail',
+      ];
+      for (final Object inputValue in inputValues) {
+        final ApiResult<EnvelopePayload> actual = _decodeStatus(inputValue);
+        expect(actual.errorOrNull, isA<BusinessError>(), reason: '$inputValue');
+      }
+    });
+
+    test('statusFlag mismatches unrecognized status values', () {
+      const List<Object> inputValues = <Object>[2, 200.9, 'maybe', 'go', 1200];
+      for (final Object inputValue in inputValues) {
+        expect(
+          () => _decodeStatus(inputValue),
+          throwsA(isA<ApiContractError>()),
+          reason: '$inputValue',
+        );
+      }
+      expect(() => _decodeStatus(null), throwsA(isA<ApiContractError>()));
+      expect(
+        () => _decodeStatus(null, includeStatus: false),
+        throwsA(isA<ApiContractError>()),
+      );
+    });
+
+    test('statusFlag adds app success and failure values', () {
+      const List<Object> inputSuccessValues = <Object>['go', 1200];
+      const List<Object> inputFailureValues = <Object>['stop', 1300];
+      for (final Object inputValue in <Object>[
+        'go',
+        'GO',
+        ' go ',
+        1200,
+        1200.0,
+      ]) {
+        final ApiResult<EnvelopePayload> actual = _decodeStatus(
+          inputValue,
+          successValues: inputSuccessValues,
+          failureValues: inputFailureValues,
+        );
+        expect(
+          actual.dataOrNull?.data,
+          equals(<String, Object?>{'name': 'Ada'}),
+          reason: '$inputValue',
+        );
+      }
+      for (final Object inputValue in <Object>[true, 201]) {
+        final ApiResult<EnvelopePayload> actual = _decodeStatus(
+          inputValue,
+          successValues: inputSuccessValues,
+          failureValues: inputFailureValues,
+        );
+        expect(actual.isSuccess, isTrue, reason: '$inputValue');
+      }
+      for (final Object inputValue in <Object>['stop', 1300]) {
+        final ApiResult<EnvelopePayload> actual = _decodeStatus(
+          inputValue,
+          successValues: inputSuccessValues,
+          failureValues: inputFailureValues,
+        );
+        expect(actual.errorOrNull, isA<BusinessError>(), reason: '$inputValue');
+      }
+    });
+
+    test('httpOnly peels data and keeps sibling extras', () {
+      final EnvelopeDecoder decoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.httpOnly(dataPath: const <String>['data']),
+      );
+      final ApiResult<EnvelopePayload> actual = decoder.decode(
+        body: <String, Object?>{
+          'message': 'Success',
+          'data': <String, Object?>{'name': 'Ada'},
+          'token': 't',
+        },
+        httpStatus: 200,
+      );
+      expect(actual.dataOrNull?.data, equals(<String, Object?>{'name': 'Ada'}));
+      expect(actual.dataOrNull?.extras['token'], equals('t'));
+      expect(actual.dataOrNull?.extras.containsKey('message'), isFalse);
+    });
+
+    test('httpOnly mismatches a missing data path and keeps null data', () {
+      final EnvelopeDecoder decoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.httpOnly(dataPath: const <String>['data']),
+      );
+      expect(
+        () => decoder.decode(
+          body: <String, Object?>{'message': 'Success'},
+          httpStatus: 200,
+        ),
+        throwsA(isA<ApiContractError>()),
+      );
+      final ApiResult<EnvelopePayload> actual = decoder.decode(
+        body: <String, Object?>{'data': null},
+        httpStatus: 200,
+      );
+      expect(actual, isA<ApiSuccess<EnvelopePayload>>());
+      expect(actual.dataOrNull?.data, isNull);
+    });
+
+    test('httpOnly reads nested message and code on HTTP 401', () {
+      final EnvelopeDecoder decoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.httpOnly(
+          messagePath: const <String>['error', 'text'],
+          codePath: const <String>['error', 'id'],
+        ),
+      );
+      final ApiResult<EnvelopePayload> actual = decoder.decode(
+        body: <String, Object?>{
+          'error': <String, Object?>{'text': 'Nope', 'id': 'E9'},
+          'status': true,
+        },
+        httpStatus: 401,
+      );
+      expect(actual.errorOrNull, isA<Unauthorized>());
+      expect(actual.errorOrNull?.message, equals('Nope'));
+      expect(actual.errorOrNull?.code, equals('E9'));
+    });
+
+    test('httpOnly uses detailsPath and ignores JSON status on HTTP 201', () {
+      final EnvelopeDecoder detailsDecoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.httpOnly(detailsPath: const <String>['errors']),
+      );
+      final ApiResult<EnvelopePayload> actual422 = detailsDecoder.decode(
+        body: <String, Object?>{
+          'message': 'Invalid',
+          'errors': <String, Object?>{
+            'email': <String>['bad'],
+          },
+        },
+        httpStatus: 422,
+      );
+      final ValidationError error = actual422.errorOrNull! as ValidationError;
+      expect(error.message, equals('Invalid'));
+      expect(error.fields['email'], equals(<String>['bad']));
+      final ApiResult<EnvelopePayload> actual500 = detailsDecoder.decode(
+        body: <String, Object?>{
+          'message': 'boom',
+          'errors': <String, Object?>{
+            'email': <String>['bad'],
+          },
+        },
+        httpStatus: 500,
+      );
+      expect(actual500.errorOrNull, isA<HttpError>());
+      expect((actual500.errorOrNull! as HttpError).statusCode, equals(500));
+      final EnvelopeDecoder httpDecoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.httpOnly(),
+      );
+      final Map<String, Object?> inputBody = <String, Object?>{
+        'status': false,
+        'name': 'Ada',
+      };
+      final ApiResult<EnvelopePayload> actual201 = httpDecoder.decode(
+        body: inputBody,
+        httpStatus: 201,
+      );
+      expect(actual201.dataOrNull?.data, equals(inputBody));
+    });
+
+    test('HTTP 401 wins over a success-looking status field', () {
+      final EnvelopeDecoder decoder = EnvelopeDecoder(
+        schema: EnvelopeSchema.statusFlag(statusPath: const <String>['status']),
+      );
+      for (final Object inputStatus in <Object>[201, true]) {
+        final ApiResult<EnvelopePayload> actual = decoder.decode(
+          body: <String, Object?>{'status': inputStatus, 'message': 'no'},
+          httpStatus: 401,
+        );
+        expect(actual.errorOrNull, isA<Unauthorized>(), reason: '$inputStatus');
+      }
     });
   });
 
@@ -318,6 +656,52 @@ void main() {
       expect(actualPage.items.single.name, equals('a'));
       expect(actualPage.hasMore, isFalse);
       expect(actualRaw, equals(42));
+    });
+
+    test('list reads a nested array at path', () {
+      final List<_Item> actual =
+          Decoders.list(_Item.fromJson, path: const <String>['data', 'items'])(
+            <String, Object?>{
+              'data': <String, Object?>{
+                'items': <Map<String, Object?>>[
+                  <String, Object?>{'id': 1, 'name': 'a'},
+                ],
+                'totalItems': 1,
+              },
+            },
+          );
+      expect(actual.single.id, equals(1));
+      expect(actual.single.name, equals('a'));
+    });
+
+    test('list throws when the path is missing', () {
+      expect(
+        () =>
+            Decoders.list(
+              _Item.fromJson,
+              path: const <String>['data', 'items'],
+            )(<String, Object?>{
+              'data': <String, Object?>{'totalItems': 1},
+            }),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException error) => error.message,
+            'message',
+            contains('data.items'),
+          ),
+        ),
+      );
+    });
+
+    test('list throws when the path lands on a map', () {
+      expect(
+        () => Decoders.list(_Item.fromJson, path: const <String>['data'])(
+          <String, Object?>{
+            'data': <String, Object?>{'items': <Object?>[]},
+          },
+        ),
+        throwsFormatException,
+      );
     });
 
     test('split paths use injected currentPage when JSON omits it', () {
@@ -540,6 +924,7 @@ void main() {
     });
 
     test('decodeAs surfaces DecodingError on bad payload shape', () {
+      final List<String> prints = _captureDebugPrint();
       final EnvelopeDecoder decoder = EnvelopeDecoder(
         schema: EnvelopeSchema.errorFlag(),
       );
@@ -551,9 +936,56 @@ void main() {
         httpStatus: 200,
         decodePayload: Decoders.object(_Item.fromJson),
       );
-      expect(actual.errorOrNull, isA<DecodingError>());
+      final DecodingError error = actual.errorOrNull! as DecodingError;
+      expect(error, isA<DecodingError>());
+      expect(error.message, contains('FormatException'));
+      expect(error.toString(), contains('DecodingError'));
+      expect(error.toString(), contains('FormatException'));
+      expect(error.toString(), contains('decoders.dart'));
+      expect(_apiKitHeaders(prints), hasLength(1));
+      expect(prints.join('\n'), contains('DecodingError'));
+      actual.map((_Item item) => item);
+      expect(_apiKitHeaders(prints), hasLength(1));
     });
   });
+}
+
+ApiResult<EnvelopePayload> _decodeStatus(
+  Object? status, {
+  bool includeStatus = true,
+  List<Object> successValues = const <Object>[],
+  List<Object> failureValues = const <Object>[],
+}) {
+  final Map<String, Object?> body = <String, Object?>{
+    'data': <String, Object?>{'name': 'Ada'},
+  };
+  if (includeStatus) {
+    body['status'] = status;
+  }
+  return EnvelopeDecoder(
+    schema: EnvelopeSchema.statusFlag(
+      statusPath: const <String>['status'],
+      dataPath: const <String>['data'],
+      successValues: successValues,
+      failureValues: failureValues,
+    ),
+  ).decode(body: body, httpStatus: 200);
+}
+
+List<String> _captureDebugPrint() {
+  final List<String> prints = <String>[];
+  final DebugPrintCallback originalDebugPrint = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) {
+    prints.add(message ?? '');
+  };
+  addTearDown(() {
+    debugPrint = originalDebugPrint;
+  });
+  return prints;
+}
+
+Iterable<String> _apiKitHeaders(List<String> prints) {
+  return prints.where((String line) => line.contains('[api_kit]'));
 }
 
 final class _Item {

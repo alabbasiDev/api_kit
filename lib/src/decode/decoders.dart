@@ -19,15 +19,29 @@ abstract final class Decoders {
   }
 
   /// Decodes a JSON array of objects with [fromJson].
-  static Decoder<List<T>> list<T>(FromJson<T> fromJson) {
+  ///
+  /// When [path] is omitted, the payload itself must be the array. When
+  /// [path] is set, the array is read from the payload root. Each segment
+  /// is a map key. A missing segment is null.
+  static Decoder<List<T>> list<T>(
+    FromJson<T> fromJson, {
+    List<String>? path,
+  }) {
     return (Object? payload) {
-      if (payload is! List) {
+      final Object? listPayload = path == null
+          ? payload
+          : _readAt(payload, path);
+      if (listPayload is! List) {
+        final String where = path == null
+            ? 'a JSON array'
+            : 'a JSON array at "${path.join('.')}"';
         throw FormatException(
-          'Expected a JSON array, got ${payload.runtimeType}',
+          'Expected $where, got ${listPayload.runtimeType}',
         );
       }
       return <T>[
-        for (final Object? item in payload) fromJson(_requireObject(item)),
+        for (final Object? item in listPayload)
+          fromJson(_requireObject(item)),
       ];
     };
   }
@@ -56,6 +70,24 @@ abstract final class Decoders {
   static Decoder<Object?> raw() {
     return (Object? payload) => payload;
   }
+}
+
+Object? _readAt(Object? root, List<String> path) {
+  Object? cursor = root;
+  for (final String segment in path) {
+    if (cursor is! Map) {
+      return null;
+    }
+    final Map<String, Object?> map = <String, Object?>{
+      for (final MapEntry<dynamic, dynamic> entry in cursor.entries)
+        entry.key.toString(): entry.value,
+    };
+    if (!map.containsKey(segment)) {
+      return null;
+    }
+    cursor = map[segment];
+  }
+  return cursor;
 }
 
 Map<String, Object?> _requireObject(Object? value) {

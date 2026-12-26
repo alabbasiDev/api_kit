@@ -19,6 +19,65 @@ final ApiResult<Student> result = await dio.get('students').decodeEnvelope(
 );
 ```
 
+Nested list on an `httpOnly` body (`{ "data": { "items": [ ... ] } }`):
+
+```dart
+final ApiResult<List<Specialty>> specialties =
+    await dio.get('specialties').decodeEnvelope(
+  decode: Decoders.list(
+    Specialty.fromJson,
+    path: const ['data', 'items'],
+  ),
+);
+```
+
+Omit `path` when the payload itself is the array. A missing path or a
+value that is not a list throws `FormatException`.
+
+The same body with `data` peeled by the schema uses a path that starts at
+the extracted value. An omitted `httpOnly` `detailsPath` still checks
+`details`, then `errors`, then `fields`.
+
+```dart
+dio.configureApiKit(
+  schema: EnvelopeSchema.httpOnly(dataPath: const ['data']),
+);
+final ApiResult<List<Specialty>> specialties =
+    await dio.get('specialties').decodeEnvelope(
+  decode: Decoders.list(
+    Specialty.fromJson,
+    path: const ['items'],
+  ),
+);
+```
+
+`statusFlag` reads a JSON status. Built-in success values are `true`, `1`,
+`201`, `"true"`, `"1"`, `"201"`, `"success"`, and `"ok"`. Pass
+`successValues` and `failureValues` for app-specific tokens. Those lists
+are optional. The built-in values still apply when they are omitted.
+
+```dart
+EnvelopeSchema.statusFlag(
+  statusPath: const ['status'],
+  dataPath: const ['data'],
+  successValues: const <Object>['go', 1200],
+  failureValues: const <Object>['stop', 1300],
+);
+```
+
+`errorFlag` reads a boolean error field. Paths can be nested. `true` and
+`1` mean failure. `false` and `0` mean success.
+
+```dart
+EnvelopeSchema.errorFlag(
+  errorPath: const ['error'],
+  dataPath: const ['payload', 'user'],
+  messagePath: const ['error', 'message'],
+  codePath: const ['error', 'code'],
+  detailsPath: const ['error', 'fields'],
+);
+```
+
 Login extras (`token` beside `data`):
 
 ```dart

@@ -7,80 +7,138 @@ final class EnvelopeSchema {
   EnvelopeSchema._({
     required this.kind,
     required this.classify,
-    this.errorKey,
-    this.dataKey,
-    this.messageKey,
-    this.codeKey,
-    this.detailsKey,
-    this.statusKey,
+    this.errorPath,
+    this.statusPath,
+    this.dataPath,
+    this.messagePath,
+    this.codePath,
+    this.detailsPath,
+    this.successValues = const <Object>[],
+    this.failureValues = const <Object>[],
   });
 
-  /// Builds an `error`-flag schema (Abjad / e-school family).
+  /// Builds an `error`-flag schema.
   ///
-  /// Success when [errorKey] parses to `false`. Business failure when it
-  /// parses to `true`. Missing [errorKey] is a contract violation.
+  /// Success when the value at [errorPath] parses to `false`. Failure when it
+  /// parses to `true`. Accepted values are `true` / `false`, `1` / `0`
+  /// (including `1.0` / `0.0`), and the strings `true`, `false`, `1`, and
+  /// `0`. `true` and `1` mean failure. A path is a list of keys. One segment
+  /// is a top-level key.
+  ///
+  /// Missing [errorPath] is a contract violation. A missing [dataPath] is
+  /// success with null data.
   factory EnvelopeSchema.errorFlag({
-    String errorKey = 'error',
-    String dataKey = 'data',
-    String messageKey = 'message',
-    String codeKey = 'code',
-    String detailsKey = 'details',
+    List<String> errorPath = _errorPathDefault,
+    List<String> dataPath = _dataPathDefault,
+    List<String> messagePath = _messagePathDefault,
+    List<String> codePath = _codePathDefault,
+    List<String> detailsPath = _detailsPathDefault,
   }) {
     return EnvelopeSchema._(
       kind: EnvelopeSchemaKind.errorFlag,
-      errorKey: errorKey,
-      dataKey: dataKey,
-      messageKey: messageKey,
-      codeKey: codeKey,
-      detailsKey: detailsKey,
+      errorPath: errorPath,
+      dataPath: dataPath,
+      messagePath: messagePath,
+      codePath: codePath,
+      detailsPath: detailsPath,
       classify: (Object? body, int httpStatus) {
         return _classifyErrorFlag(
           body: body,
           httpStatus: httpStatus,
-          errorKey: errorKey,
-          dataKey: dataKey,
-          messageKey: messageKey,
-          codeKey: codeKey,
-          detailsKey: detailsKey,
+          errorPath: errorPath,
+          dataPath: dataPath,
+          messagePath: messagePath,
+          codePath: codePath,
+          detailsPath: detailsPath,
         );
       },
     );
   }
 
-  /// Builds a boolean status / success-flag schema.
+  /// Builds a status-flag schema.
+  ///
+  /// Reads the value at [statusPath]. App [successValues] are checked first,
+  /// then [failureValues], then the built-in rules. Strings match after trim
+  /// and lowercase. Numbers match with `==`, so `1200` matches `1200.0`.
+  ///
+  /// Built-in success: `true`, `1`, `1.0`, a whole number from `200` to
+  /// `299`, and the strings `true`, `1`, `success`, `ok`, or a whole number
+  /// in that range (`"201"`).
+  ///
+  /// Built-in failure: `false`, `0`, `0.0`, a whole number from `400` to
+  /// `599`, and the strings `false`, `0`, `error`, `fail`, or a whole number
+  /// in that range (`"400"`).
+  ///
+  /// Any other present value is a contract violation. A missing [statusPath]
+  /// is a contract violation. A missing [dataPath] is success with null data.
+  /// A path is a list of keys. One segment is a top-level key.
   factory EnvelopeSchema.statusFlag({
-    String statusKey = 'success',
-    String dataKey = 'data',
-    String messageKey = 'message',
-    String codeKey = 'code',
-    String detailsKey = 'details',
+    List<String> statusPath = _statusPathDefault,
+    List<String> dataPath = _dataPathDefault,
+    List<String> messagePath = _messagePathDefault,
+    List<String> codePath = _codePathDefault,
+    List<String> detailsPath = _detailsPathDefault,
+    List<Object> successValues = const <Object>[],
+    List<Object> failureValues = const <Object>[],
   }) {
     return EnvelopeSchema._(
       kind: EnvelopeSchemaKind.statusFlag,
-      statusKey: statusKey,
-      dataKey: dataKey,
-      messageKey: messageKey,
-      codeKey: codeKey,
-      detailsKey: detailsKey,
+      statusPath: statusPath,
+      dataPath: dataPath,
+      messagePath: messagePath,
+      codePath: codePath,
+      detailsPath: detailsPath,
+      successValues: successValues,
+      failureValues: failureValues,
       classify: (Object? body, int httpStatus) {
         return _classifyStatusFlag(
           body: body,
           httpStatus: httpStatus,
-          statusKey: statusKey,
-          dataKey: dataKey,
-          messageKey: messageKey,
-          codeKey: codeKey,
-          detailsKey: detailsKey,
+          statusPath: statusPath,
+          dataPath: dataPath,
+          messagePath: messagePath,
+          codePath: codePath,
+          detailsPath: detailsPath,
+          successValues: successValues,
+          failureValues: failureValues,
         );
       },
     );
   }
 
-  /// Classifies solely from HTTP status; body is the success payload as-is.
-  factory EnvelopeSchema.httpOnly() {
+  /// Classifies from the HTTP status code.
+  ///
+  /// HTTP `200`–`299`, including `201`, is success. A JSON field named
+  /// `status` does not decide success. An empty [dataPath] passes the whole
+  /// body through. A non-empty [dataPath] peels that value, and
+  /// `Decoders.list` / `PageLocator` paths then start at the peeled value.
+  ///
+  /// [messagePath] and [codePath] are read on failure. A missing or blank
+  /// code falls back to the HTTP status string. Omit [detailsPath] to keep
+  /// the `details`, then `errors`, then `fields` chain. Set [detailsPath] to
+  /// read only that path.
+  factory EnvelopeSchema.httpOnly({
+    List<String> dataPath = const <String>[],
+    List<String> messagePath = _messagePathDefault,
+    List<String> codePath = _codePathDefault,
+    List<String>? detailsPath,
+  }) {
     return EnvelopeSchema._(
       kind: EnvelopeSchemaKind.httpOnly,
-      classify: _classifyHttpOnly,
+      dataPath: dataPath,
+      messagePath: messagePath,
+      codePath: codePath,
+      detailsPath: detailsPath,
+      classify: (Object? body, int httpStatus) {
+        return _classifyHttpOnly(
+          body: body,
+          httpStatus: httpStatus,
+          dataPath: dataPath,
+          messagePath: messagePath,
+          codePath: codePath,
+          detailsPath: detailsPath,
+        );
+      },
     );
   }
 
@@ -95,9 +153,7 @@ final class EnvelopeSchema {
   }
 
   /// Escape hatch for exotic backends.
-  factory EnvelopeSchema.custom({
-    required EnvelopeClassifier classify,
-  }) {
+  factory EnvelopeSchema.custom({required EnvelopeClassifier classify}) {
     return EnvelopeSchema._(
       kind: EnvelopeSchemaKind.custom,
       classify: classify,
@@ -110,23 +166,31 @@ final class EnvelopeSchema {
   /// Classifier invoked by [EnvelopeDecoder].
   final EnvelopeClassifier classify;
 
-  /// Key holding the boolean error flag, when applicable.
-  final String? errorKey;
+  /// Path of the boolean error flag, when this schema uses one.
+  final List<String>? errorPath;
 
-  /// Key holding the success payload, when applicable.
-  final String? dataKey;
+  /// Path of the status flag, when this schema uses one.
+  final List<String>? statusPath;
 
-  /// Key holding the backend message, when applicable.
-  final String? messageKey;
+  /// Path of the success payload. Empty for [EnvelopeSchema.httpOnly] means
+  /// the whole body.
+  final List<String>? dataPath;
 
-  /// Key holding the backend code, when applicable.
-  final String? codeKey;
+  /// Path of the backend message, when this schema reads one.
+  final List<String>? messagePath;
 
-  /// Key holding validation / detail payload, when applicable.
-  final String? detailsKey;
+  /// Path of the backend code, when this schema reads one.
+  final List<String>? codePath;
 
-  /// Key holding the boolean status / success flag, when applicable.
-  final String? statusKey;
+  /// Path of the validation payload. Null on [EnvelopeSchema.httpOnly] means
+  /// the `details` / `errors` / `fields` chain.
+  final List<String>? detailsPath;
+
+  /// Extra status values that mean success for [EnvelopeSchema.statusFlag].
+  final List<Object> successValues;
+
+  /// Extra status values that mean failure for [EnvelopeSchema.statusFlag].
+  final List<Object> failureValues;
 }
 
 /// Identifies which [EnvelopeSchema] preset is in use.
@@ -134,7 +198,7 @@ enum EnvelopeSchemaKind {
   /// Boolean `error` flag schema.
   errorFlag,
 
-  /// Boolean status / success flag schema.
+  /// Status / success flag schema.
   statusFlag,
 
   /// HTTP-status-only schema.
@@ -148,10 +212,8 @@ enum EnvelopeSchemaKind {
 }
 
 /// Classifies a response body and HTTP status into an [EnvelopeClassification].
-typedef EnvelopeClassifier = EnvelopeClassification Function(
-  Object? body,
-  int httpStatus,
-);
+typedef EnvelopeClassifier =
+    EnvelopeClassification Function(Object? body, int httpStatus);
 
 /// Outcome of envelope classification before domain decoding.
 sealed class EnvelopeClassification {
@@ -222,178 +284,475 @@ final class EnvelopeMismatchClassification extends EnvelopeClassification {
   final List<String> observedKeys;
 }
 
+const List<String> _errorPathDefault = <String>['error'];
+const List<String> _statusPathDefault = <String>['success'];
+const List<String> _dataPathDefault = <String>['data'];
+const List<String> _messagePathDefault = <String>['message'];
+const List<String> _codePathDefault = <String>['code'];
+const List<String> _detailsPathDefault = <String>['details'];
+
+final class _PathRead {
+  const _PathRead.missing() : value = null, isMissing = true;
+
+  const _PathRead.found(this.value) : isMissing = false;
+
+  final Object? value;
+  final bool isMissing;
+}
+
+enum _StatusSignal { success, failure, unrecognized }
+
 EnvelopeClassification _classifyErrorFlag({
   required Object? body,
   required int httpStatus,
-  required String errorKey,
-  required String dataKey,
-  required String messageKey,
-  required String codeKey,
-  required String detailsKey,
+  required List<String> errorPath,
+  required List<String> dataPath,
+  required List<String> messagePath,
+  required List<String> codePath,
+  required List<String> detailsPath,
 }) {
-  final EnvelopeClassification? httpFailure =
-      _classifyNonSuccessHttp(httpStatus, body, messageKey, codeKey);
-  if (httpFailure != null) {
-    return httpFailure;
+  final EnvelopeClassification? transport = _classifyTransportFailure(
+    body: body,
+    httpStatus: httpStatus,
+    messagePath: messagePath,
+    codePath: codePath,
+    detailsPath: detailsPath,
+  );
+  if (transport != null) {
+    return transport;
   }
   if (body is! Map) {
-    return EnvelopeClassification.mismatch(
-      reason: 'Expected a JSON object with "$errorKey", got ${_typeName(body)}',
-    );
+    return _objectMismatch(body, errorPath);
   }
-  final Map<String, Object?> map = _asStringKeyedMap(body);
-  if (!map.containsKey(errorKey)) {
-    return EnvelopeClassification.mismatch(
-      reason: 'Missing required key "$errorKey"',
-      observedKeys: map.keys.toList(growable: false),
-    );
+  final _PathRead flag = _readPath(body, errorPath);
+  if (flag.isMissing) {
+    return _missingKey(body, errorPath);
   }
-  final bool? isError = _parseBoolFlag(map[errorKey]);
+  final bool? isError = _parseBoolFlag(flag.value);
   if (isError == null) {
-    return EnvelopeClassification.mismatch(
-      reason: 'Key "$errorKey" is not a boolean-compatible value',
-      observedKeys: map.keys.toList(growable: false),
-    );
+    return _unrecognizedFlag(body, errorPath, 'a boolean-compatible value');
   }
-  final String? code = _readString(map[codeKey]);
-  final String? message = _readString(map[messageKey]);
   if (isError) {
-    return EnvelopeClassification.failure(
-      _businessOrValidationError(
-        code: code,
-        message: message,
-        details: map[detailsKey],
-        httpStatus: httpStatus,
-      ),
+    return _flagFailure(
+      body: body,
+      httpStatus: httpStatus,
+      messagePath: messagePath,
+      codePath: codePath,
+      detailsPath: detailsPath,
     );
   }
-  return EnvelopeClassification.success(
-    data: map[dataKey],
-    extras: _extrasExcluding(
-      map,
-      <String>{errorKey, dataKey, messageKey, codeKey, detailsKey},
-    ),
+  return _flagSuccess(
+    body: body,
+    dataPath: dataPath,
+    excluded: <List<String>>[
+      errorPath,
+      dataPath,
+      messagePath,
+      codePath,
+      detailsPath,
+    ],
   );
 }
 
 EnvelopeClassification _classifyStatusFlag({
   required Object? body,
   required int httpStatus,
-  required String statusKey,
-  required String dataKey,
-  required String messageKey,
-  required String codeKey,
-  required String detailsKey,
+  required List<String> statusPath,
+  required List<String> dataPath,
+  required List<String> messagePath,
+  required List<String> codePath,
+  required List<String> detailsPath,
+  required List<Object> successValues,
+  required List<Object> failureValues,
 }) {
-  final EnvelopeClassification? httpFailure =
-      _classifyNonSuccessHttp(httpStatus, body, messageKey, codeKey);
-  if (httpFailure != null) {
-    return httpFailure;
+  final EnvelopeClassification? transport = _classifyTransportFailure(
+    body: body,
+    httpStatus: httpStatus,
+    messagePath: messagePath,
+    codePath: codePath,
+    detailsPath: detailsPath,
+  );
+  if (transport != null) {
+    return transport;
+  }
+  if (body is! Map) {
+    return _objectMismatch(body, statusPath);
+  }
+  final _PathRead flag = _readPath(body, statusPath);
+  if (flag.isMissing) {
+    return _missingKey(body, statusPath);
+  }
+  final _StatusSignal signal = _parseStatusSignal(
+    flag.value,
+    successValues,
+    failureValues,
+  );
+  if (signal == _StatusSignal.unrecognized) {
+    return _unrecognizedFlag(body, statusPath, 'a recognized status value');
+  }
+  if (signal == _StatusSignal.failure) {
+    return _flagFailure(
+      body: body,
+      httpStatus: httpStatus,
+      messagePath: messagePath,
+      codePath: codePath,
+      detailsPath: detailsPath,
+    );
+  }
+  return _flagSuccess(
+    body: body,
+    dataPath: dataPath,
+    excluded: <List<String>>[
+      statusPath,
+      dataPath,
+      messagePath,
+      codePath,
+      detailsPath,
+    ],
+  );
+}
+
+EnvelopeClassification _classifyHttpOnly({
+  required Object? body,
+  required int httpStatus,
+  required List<String> dataPath,
+  required List<String> messagePath,
+  required List<String> codePath,
+  required List<String>? detailsPath,
+}) {
+  if (_httpOnlyNeedsObject(
+        dataPath: dataPath,
+        messagePath: messagePath,
+        detailsPath: detailsPath,
+      ) &&
+      body is! Map) {
+    return EnvelopeClassification.mismatch(
+      reason: 'Expected a JSON object, got ${_typeName(body)}',
+    );
+  }
+  final EnvelopeClassification? transport = _classifyTransportFailure(
+    body: body,
+    httpStatus: httpStatus,
+    messagePath: messagePath,
+    codePath: codePath,
+    detailsPath: detailsPath,
+  );
+  if (transport != null) {
+    return transport;
+  }
+  if (dataPath.isEmpty) {
+    return EnvelopeClassification.success(data: body);
   }
   if (body is! Map) {
     return EnvelopeClassification.mismatch(
-      reason:
-          'Expected a JSON object with "$statusKey", got ${_typeName(body)}',
+      reason: 'Expected a JSON object, got ${_typeName(body)}',
     );
   }
-  final Map<String, Object?> map = _asStringKeyedMap(body);
-  if (!map.containsKey(statusKey)) {
-    return EnvelopeClassification.mismatch(
-      reason: 'Missing required key "$statusKey"',
-      observedKeys: map.keys.toList(growable: false),
-    );
-  }
-  final bool? isSuccess = _parseBoolFlag(map[statusKey]);
-  if (isSuccess == null) {
-    return EnvelopeClassification.mismatch(
-      reason: 'Key "$statusKey" is not a boolean-compatible value',
-      observedKeys: map.keys.toList(growable: false),
-    );
-  }
-  final String? code = _readString(map[codeKey]);
-  final String? message = _readString(map[messageKey]);
-  if (!isSuccess) {
-    return EnvelopeClassification.failure(
-      _businessOrValidationError(
-        code: code,
-        message: message,
-        details: map[detailsKey],
-        httpStatus: httpStatus,
-      ),
-    );
+  final Map<dynamic, dynamic> map = body;
+  final _PathRead data = _readPath(map, dataPath);
+  if (data.isMissing) {
+    return _missingKey(map, dataPath);
   }
   return EnvelopeClassification.success(
-    data: map[dataKey],
+    data: data.value,
     extras: _extrasExcluding(
-      map,
-      <String>{statusKey, dataKey, messageKey, codeKey, detailsKey},
+      _asStringKeyedMap(map),
+      _rootKeys(<List<String>?>[dataPath, messagePath, codePath, detailsPath]),
     ),
   );
 }
 
-EnvelopeClassification _classifyHttpOnly(Object? body, int httpStatus) {
-  if (httpStatus >= 200 && httpStatus < 300) {
-    return EnvelopeClassification.success(data: body);
-  }
-  if (httpStatus == 401) {
-    return EnvelopeClassification.failure(
-      Unauthorized(code: '401', message: _messageFromBody(body)),
-    );
-  }
-  if (httpStatus == 422) {
-    return EnvelopeClassification.failure(
-      ValidationError(
-        fields: _validationFieldsFromBody(body),
-        code: '422',
-        message: _messageFromBody(body),
-      ),
-    );
-  }
-  return EnvelopeClassification.failure(
-    HttpError(
-      statusCode: httpStatus,
-      code: '$httpStatus',
-      message: _messageFromBody(body),
-    ),
-  );
-}
-
-EnvelopeClassification? _classifyNonSuccessHttp(
-  int httpStatus,
-  Object? body,
-  String messageKey,
-  String codeKey,
-) {
+EnvelopeClassification? _classifyTransportFailure({
+  required Object? body,
+  required int httpStatus,
+  required List<String> messagePath,
+  required List<String> codePath,
+  required List<String>? detailsPath,
+}) {
   if (httpStatus >= 200 && httpStatus < 300) {
     return null;
   }
-  final String? message = body is Map
-      ? _readString(_asStringKeyedMap(body)[messageKey])
-      : _messageFromBody(body);
-  final String? code = body is Map
-      ? _readString(_asStringKeyedMap(body)[codeKey])
-      : null;
+  final String? message = _messageAt(body, messagePath);
+  final String code = _codeAt(
+    body,
+    codePath,
+    httpStatus: httpStatus,
+    useStatusFallback: true,
+  )!;
   if (httpStatus == 401) {
     return EnvelopeClassification.failure(
-      Unauthorized(code: code ?? '401', message: message),
+      Unauthorized(code: code, message: message),
     );
   }
+  final Map<String, List<String>> fields = _validationFieldsFromValue(
+    _readDetails(body, detailsPath, chainIfDefaultMissing: true),
+  );
   if (httpStatus == 422) {
     return EnvelopeClassification.failure(
-      ValidationError(
-        fields: _validationFieldsFromBody(body),
-        code: code ?? '422',
-        message: message,
-      ),
+      ValidationError(fields: fields, code: code, message: message),
     );
   }
   return EnvelopeClassification.failure(
-    HttpError(
-      statusCode: httpStatus,
-      code: code ?? '$httpStatus',
-      message: message,
+    HttpError(statusCode: httpStatus, code: code, message: message),
+  );
+}
+
+EnvelopeClassification _flagFailure({
+  required Object? body,
+  required int httpStatus,
+  required List<String> messagePath,
+  required List<String> codePath,
+  required List<String> detailsPath,
+}) {
+  return EnvelopeClassification.failure(
+    _businessOrValidationError(
+      code: _codeAt(
+        body,
+        codePath,
+        httpStatus: httpStatus,
+        useStatusFallback: false,
+      ),
+      message: _messageAt(body, messagePath),
+      details: _readDetails(body, detailsPath, chainIfDefaultMissing: false),
+      httpStatus: httpStatus,
     ),
   );
+}
+
+EnvelopeClassification _flagSuccess({
+  required Map<dynamic, dynamic> body,
+  required List<String> dataPath,
+  required List<List<String>> excluded,
+}) {
+  final _PathRead data = _readPath(body, dataPath);
+  return EnvelopeClassification.success(
+    data: data.isMissing ? null : data.value,
+    extras: _extrasExcluding(_asStringKeyedMap(body), _rootKeys(excluded)),
+  );
+}
+
+bool _httpOnlyNeedsObject({
+  required List<String> dataPath,
+  required List<String> messagePath,
+  required List<String>? detailsPath,
+}) {
+  return dataPath.isNotEmpty || messagePath.length > 1 || detailsPath != null;
+}
+
+_PathRead _readPath(Object? root, List<String> path) {
+  if (path.isEmpty) {
+    return _PathRead.found(root);
+  }
+  Object? cursor = root;
+  for (final String segment in path) {
+    if (cursor is! Map) {
+      return const _PathRead.missing();
+    }
+    final Map<String, Object?> map = _asStringKeyedMap(cursor);
+    if (!map.containsKey(segment)) {
+      return const _PathRead.missing();
+    }
+    cursor = map[segment];
+  }
+  return _PathRead.found(cursor);
+}
+
+String? _messageAt(Object? body, List<String> messagePath) {
+  if (body is String) {
+    return body;
+  }
+  final _PathRead read = _readPath(body, messagePath);
+  if (read.isMissing) {
+    return null;
+  }
+  return _readString(read.value);
+}
+
+String? _codeAt(
+  Object? body,
+  List<String> codePath, {
+  required int httpStatus,
+  required bool useStatusFallback,
+}) {
+  final _PathRead read = _readPath(body, codePath);
+  final String? code = read.isMissing ? null : _readString(read.value);
+  if (code != null && code.trim().isNotEmpty) {
+    return code;
+  }
+  if (useStatusFallback) {
+    return '$httpStatus';
+  }
+  return null;
+}
+
+Object? _readDetails(
+  Object? body,
+  List<String>? detailsPath, {
+  required bool chainIfDefaultMissing,
+}) {
+  if (detailsPath == null) {
+    return _detailsFromChain(body);
+  }
+  final _PathRead read = _readPath(body, detailsPath);
+  if (!read.isMissing) {
+    return read.value;
+  }
+  if (chainIfDefaultMissing && _isDefaultDetailsPath(detailsPath)) {
+    return _detailsFromChain(body);
+  }
+  return null;
+}
+
+bool _isDefaultDetailsPath(List<String> path) {
+  return path.length == 1 && path.single == 'details';
+}
+
+Object? _detailsFromChain(Object? body) {
+  if (body is! Map) {
+    return null;
+  }
+  final Map<String, Object?> map = _asStringKeyedMap(body);
+  return map['details'] ?? map['errors'] ?? map['fields'];
+}
+
+_StatusSignal _parseStatusSignal(
+  Object? value,
+  List<Object> successValues,
+  List<Object> failureValues,
+) {
+  if (_matchesAny(value, successValues)) {
+    return _StatusSignal.success;
+  }
+  if (_matchesAny(value, failureValues)) {
+    return _StatusSignal.failure;
+  }
+  final bool? builtin = _builtinStatus(value);
+  if (builtin == null) {
+    return _StatusSignal.unrecognized;
+  }
+  if (builtin) {
+    return _StatusSignal.success;
+  }
+  return _StatusSignal.failure;
+}
+
+bool _matchesAny(Object? value, List<Object> expectedValues) {
+  for (final Object expected in expectedValues) {
+    if (_matchesListedValue(value, expected)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool _matchesListedValue(Object? value, Object expected) {
+  if (expected is String) {
+    if (value is! String) {
+      return false;
+    }
+    return value.trim().toLowerCase() == expected.trim().toLowerCase();
+  }
+  if (expected is num && value is num) {
+    return value == expected;
+  }
+  return value == expected;
+}
+
+bool? _builtinStatus(Object? value) {
+  if (value is bool) {
+    return value;
+  }
+  if (value is num) {
+    if (value == 1) {
+      return true;
+    }
+    if (value == 0) {
+      return false;
+    }
+    if (!_isWholeNumber(value)) {
+      return null;
+    }
+    return _httpRangeSignal(value.toInt());
+  }
+  if (value is! String) {
+    return null;
+  }
+  final String normalized = value.trim().toLowerCase();
+  if (normalized == 'true' ||
+      normalized == '1' ||
+      normalized == 'success' ||
+      normalized == 'ok') {
+    return true;
+  }
+  if (normalized == 'false' ||
+      normalized == '0' ||
+      normalized == 'error' ||
+      normalized == 'fail') {
+    return false;
+  }
+  final int? parsed = int.tryParse(normalized);
+  if (parsed == null) {
+    return null;
+  }
+  return _httpRangeSignal(parsed);
+}
+
+bool? _httpRangeSignal(int value) {
+  if (value >= 200 && value <= 299) {
+    return true;
+  }
+  if (value >= 400 && value <= 599) {
+    return false;
+  }
+  return null;
+}
+
+bool _isWholeNumber(num value) {
+  return value == value.roundToDouble();
+}
+
+EnvelopeClassification _objectMismatch(Object? body, List<String> path) {
+  return EnvelopeClassification.mismatch(
+    reason:
+        'Expected a JSON object with "${_pathLabel(path)}", '
+        'got ${_typeName(body)}',
+  );
+}
+
+EnvelopeClassification _missingKey(Object? body, List<String> path) {
+  return EnvelopeClassification.mismatch(
+    reason: 'Missing required key "${_pathLabel(path)}"',
+    observedKeys: _observedKeys(body),
+  );
+}
+
+EnvelopeClassification _unrecognizedFlag(
+  Object? body,
+  List<String> path,
+  String expectation,
+) {
+  return EnvelopeClassification.mismatch(
+    reason: 'Key "${_pathLabel(path)}" is not $expectation',
+    observedKeys: _observedKeys(body),
+  );
+}
+
+String _pathLabel(List<String> path) {
+  return path.join('.');
+}
+
+List<String> _observedKeys(Object? body) {
+  if (body is! Map) {
+    return const <String>[];
+  }
+  return _asStringKeyedMap(body).keys.toList(growable: false);
+}
+
+Set<String> _rootKeys(Iterable<List<String>?> paths) {
+  return <String>{
+    for (final List<String>? path in paths)
+      if (path != null && path.isNotEmpty) path.first,
+  };
 }
 
 ApiError _businessOrValidationError({
@@ -463,26 +822,6 @@ String? _readString(Object? value) {
     return value;
   }
   return value.toString();
-}
-
-String? _messageFromBody(Object? body) {
-  if (body is Map) {
-    final Map<String, Object?> map = _asStringKeyedMap(body);
-    return _readString(map['message']);
-  }
-  if (body is String) {
-    return body;
-  }
-  return null;
-}
-
-Map<String, List<String>> _validationFieldsFromBody(Object? body) {
-  if (body is! Map) {
-    return const <String, List<String>>{};
-  }
-  final Map<String, Object?> map = _asStringKeyedMap(body);
-  final Object? details = map['details'] ?? map['errors'] ?? map['fields'];
-  return _validationFieldsFromValue(details);
 }
 
 Map<String, List<String>> _validationFieldsFromValue(Object? details) {

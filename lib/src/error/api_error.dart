@@ -11,6 +11,15 @@ sealed class ApiError {
 
   /// Backend message text, never localized by this package.
   final String? message;
+
+  @override
+  String toString() {
+    final String summary = '$runtimeType code=$code message=$message';
+    return switch (this) {
+      DecodingError(:final StackTrace stackTrace) => '$summary\n$stackTrace',
+      _ => summary,
+    };
+  }
 }
 
 /// No usable network path was available before the request was sent.
@@ -28,11 +37,7 @@ final class RequestTimeout extends ApiError {
 /// A non-success HTTP status that is not modeled by a more specific type.
 final class HttpError extends ApiError {
   /// Creates an HTTP error for [statusCode].
-  const HttpError({
-    required this.statusCode,
-    super.code,
-    super.message,
-  });
+  const HttpError({required this.statusCode, super.code, super.message});
 
   /// HTTP status returned by the server.
   final int statusCode;
@@ -54,11 +59,7 @@ final class Unauthorized extends ApiError {
 /// Field-level validation failure, typically HTTP 422.
 final class ValidationError extends ApiError {
   /// Creates a validation error with per-field messages.
-  const ValidationError({
-    required this.fields,
-    super.code,
-    super.message,
-  });
+  const ValidationError({required this.fields, super.code, super.message});
 
   /// Map of field name to one or more validation messages.
   final Map<String, List<String>> fields;
@@ -67,11 +68,7 @@ final class ValidationError extends ApiError {
 /// Payload could not be decoded into the requested domain type.
 final class DecodingError extends ApiError {
   /// Creates a decoding error with the originating [stackTrace].
-  const DecodingError({
-    required this.stackTrace,
-    super.code,
-    super.message,
-  });
+  const DecodingError({required this.stackTrace, super.code, super.message});
 
   /// Stack trace captured when decoding failed.
   final StackTrace stackTrace;

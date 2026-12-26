@@ -6,12 +6,29 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- `EnvelopeSchema.errorFlag`, `statusFlag`, and `httpOnly` take field paths
+  (`errorPath`, `statusPath`, `dataPath`, `messagePath`, `codePath`,
+  `detailsPath`). One segment is a top-level key. `httpOnly` with an empty
+  `dataPath` still passes the whole body through. After a non-empty
+  `dataPath`, list and page paths start at the extracted value.
+- `statusFlag` accepts booleans, `0` / `1`, the strings `true`, `false`,
+  `1`, and `0`, whole numbers `200`–`299` and `400`–`599`, and the strings
+  `success`, `ok`, `error`, and `fail`. `successValues` and `failureValues`
+  add app-specific values such as `"go"` and `1200`.
+- `Decoders.list` takes an optional `path`. When set, the array is read from
+  the payload root (`data.items` on an `httpOnly` body). Omitting `path`
+  still decodes the payload itself as the array. A missing path or a
+  non-list value throws `FormatException`.
 - `Dio.configureApiKit` stores an `EnvelopeSchema` and `showEndpointOnError`
   on the client. `decodeEnvelope` and `decodeEnvelopePayload` take an
   optional `schema` that overrides it.
 
 ### Changed
 
+- **Breaking:** `errorFlag` / `statusFlag` parameters `errorKey`, `statusKey`,
+  `dataKey`, `messageKey`, `codeKey`, and `detailsKey` are now path lists
+  (`errorPath`, `statusPath`, `dataPath`, `messagePath`, `codePath`,
+  `detailsPath`). Calls with no arguments are unchanged.
 - **Breaking:** `decodeEnvelope` / `decodeEnvelopePayload` no longer default
   `endpoint` to `unknown`. When omitted, a contract error uses
   `Response.realUri.path`. `showEndpointOnError: false` leaves that path off

@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 
 import '../decode/decoders.dart';
+import '../error/api_error.dart';
+import '../error/api_error_log.dart';
 import '../envelope/envelope_decoder.dart';
 import '../envelope/envelope_payload.dart';
 import '../envelope/envelope_schema.dart';
@@ -111,7 +113,9 @@ Future<ApiResult<T>> _decodeAfterCall<T>({
         decodePayload: decodePayload,
       );
     }
-    return ApiFailure<T>(error.toApiError());
+    final ApiError apiError = error.toApiError();
+    reportApiError(apiError, stackTrace: error.stackTrace);
+    return ApiFailure<T>(apiError);
   }
 }
 
